@@ -3365,6 +3365,10 @@ var Catalog = []Migration{
 			// Body as of 73c366754 (fork integration onto v0.9.4); OHP portfolio
 			// report objects come from 20261124_p3m_portfolio_report.
 			"702549474caa614f468d0be51a1b0f4c07e9eaaca7d1fdc4a3f2e04f3c5a55c9", // SQLite, as of 73c366754
+			// Same body stamped by Windows builds (CRLF worktree embed of
+			// schema/p3m.sql); local dev DBs carry this stamp, as does the
+			// server DB if the previous deploy binary was built on Windows.
+			"fcd8fad028a4d5cbead9ea1a3fb627aa0601d1d9b0819d90d9fe3e1b0c3d59cc", // SQLite, as of 73c366754, CRLF worktree build
 		},
 		// Reuses the embedded fresh-install DDL (idempotent CREATE ... IF NOT
 		// EXISTS) plus the p3m.view permission seed for pre-existing databases.
