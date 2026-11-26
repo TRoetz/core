@@ -123,7 +123,9 @@
         cForm.change_key_messages = row.change_key_messages ?? '';
       }
     } catch (e) {
-      if (!/404/.test(e?.message ?? '')) {
+      // Absent curated row is the normal case for an unsaved period — the
+      // client error carries the HTTP status, not the body text.
+      if (e?.status !== 404) {
         curatedError = e?.message || t('p3m.loadFailed');
       }
     }
