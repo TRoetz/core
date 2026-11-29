@@ -13,6 +13,13 @@
 
   let { project = null, stages = [], onChanged = () => {}, onClose = () => {} } = $props();
 
+  // When the panel opens mid-list, nudge it into view so it's clear which
+  // row was just expanded.
+  let panelEl = $state(null);
+  $effect(() => {
+    if (panelEl) panelEl.scrollIntoView({ block: 'nearest' });
+  });
+
   /** @type {any} */
   let rollup = $state(null);
   let loadingRollup = $state(false);
@@ -277,7 +284,21 @@
 </script>
 
 {#if project}
-  <div class="mb-2 ml-10 rounded-md border border-[var(--color-ds-border,#e5e7eb)] bg-ds-surface-card p-3 text-xs">
+  <div bind:this={panelEl} class="mb-2 ml-10 rounded-md border border-[var(--color-ds-border,#e5e7eb)] bg-ds-surface-card p-3 text-xs">
+    <!-- Header: identify which project this panel belongs to -->
+    <div class="mb-2 flex items-center gap-2 border-b border-[var(--color-ds-border,#e5e7eb)] pb-2">
+      <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style="background: {ragColor(project.rag_status)}"></span>
+      <span class="text-sm font-semibold text-[var(--color-ds-text,#111827)]">{project.title}</span>
+      <span class="text-[var(--color-ds-text-muted,#6b7280)]">{stageLabel(project.current_stage, stages)}</span>
+      <button
+        type="button"
+        class="ml-auto rounded p-1 text-[var(--color-ds-text-muted,#6b7280)] hover:bg-ds-surface-hovered hover:text-[var(--color-ds-text,#111827)]"
+        title={t('p3m.close')}
+        onclick={onClose}
+      >
+        <IconX size={14} />
+      </button>
+    </div>
     <!-- Summary fields -->
     <div class="grid grid-cols-2 gap-x-8 gap-y-1 md:grid-cols-4">
       <div><span class="text-[var(--color-ds-text-muted,#6b7280)]">{t('p3m.currentStage')}:</span> {stageLabel(project.current_stage, stages)}</div>

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"time"
 
 	"windshift/internal/models"
@@ -163,11 +164,12 @@ func (h *P3MHandler) GetPortfolioRaidRollup(w http.ResponseWriter, r *http.Reque
 // sortRaidByScoreDesc orders items by risk score descending, id ascending as a
 // stable tie-break.
 func sortRaidByScoreDesc(items []models.P3MRaidItem) {
-	for i := 1; i < len(items); i++ {
-		for j := i; j > 0 && items[j].RiskScore > items[j-1].RiskScore || (items[j].RiskScore == items[j-1].RiskScore && items[j].ID < items[j-1].ID); j-- {
-			items[j], items[j-1] = items[j-1], items[j]
+	sort.SliceStable(items, func(a, b int) bool {
+		if items[a].RiskScore != items[b].RiskScore {
+			return items[a].RiskScore > items[b].RiskScore
 		}
-	}
+		return items[a].ID < items[b].ID
+	})
 }
 
 // ---------------------------------------------------------------------------

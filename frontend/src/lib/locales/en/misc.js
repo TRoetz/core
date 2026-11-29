@@ -1694,6 +1694,7 @@ export default {
     portfolios: 'Portfolios',
     programmes: 'Programmes',
     projects: 'Projects',
+    allLevels: 'All levels',
     currentStage: 'Current stage',
     progressPercent: 'Progress',
     budgetAllocated: 'Budget allocated',

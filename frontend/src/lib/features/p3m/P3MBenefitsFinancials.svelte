@@ -823,7 +823,7 @@
               <tr class="border-b border-[var(--color-ds-border,#e5e7eb)]">
                 <td class="py-1.5 pr-3">
                   <button type="button" class="cursor-pointer" onclick={() => toggleBenefit(b)} aria-label={t('p3m.realizations')}>
-                    <IconChevronRight size={14} class={open !== undefined ? 'rotated' : ''} />
+                    <IconChevronRight size={14} class={'transition-transform duration-150 ease-out' + (open !== undefined ? ' rotate-90' : '')} />
                   </button>
                 </td>
                 <td class="py-1.5 pr-3">
@@ -1170,8 +1170,4 @@
   </div>
 {/if}
 
-<style>
-  .rotated {
-    transform: rotate(90deg);
-  }
-</style>
+

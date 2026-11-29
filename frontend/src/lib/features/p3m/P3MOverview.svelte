@@ -22,17 +22,24 @@
     return planMap.get(`${entityType}:${entityId}`) ?? [];
   }
 
-  // node id -> bool; default: portfolios open. A /p3m/projects/:id (or ?project=)
-  // deep link expands that project's detail, including when the route changes
-  // while this page stays mounted.
+  // namespaced node key -> bool; default: portfolios open. A /p3m/projects/:id
+  // (or ?project=) deep link expands that project's detail, including when the
+  // route changes while this page stays mounted.
   const expanded = $state({});
 
+  // Tier-prefixed keys: portfolio / programme / project ids are separate
+  // sequences that all start at 1, so raw ids would let one chevron toggle
+  // same-numbered rows in the other tiers.
+  const pfKey = (id) => `pf:${id}`;
+  const pgKey = (id) => `pg:${id}`;
+  const prKey = (id) => `pr:${id}`;
+
   $effect(() => {
-    if (initialProjectId) expanded[initialProjectId] = true;
+    if (initialProjectId) expanded[prKey(initialProjectId)] = true;
   });
 
-  function toggle(id) {
-    expanded[id] = !expanded[id];
+  function toggle(key) {
+    expanded[key] = !expanded[key];
   }
 
   // --- Creation forms -----------------------------------------------------
@@ -292,6 +299,8 @@
   let filterRag = $state('all');
   /** any configured stage key (or the legacy four) — applied to project rows. */
   let filterStage = $state('all');
+  /** all | portfolios | programmes | projects — which tree tiers to render. */
+  let filterType = $state('all');
 
   // Stage filter options come from the configured lifecycle; when config is
   // unavailable they fall back to the legacy four-stage set.
@@ -303,15 +312,17 @@
   });
 
   const filtersActive = $derived(
-    filterText.trim() !== '' || filterRag !== 'all' || filterStage !== 'all'
+    filterText.trim() !== '' || filterRag !== 'all' || filterStage !== 'all' || filterType !== 'all'
   );
 
   /**
-   * Visibility maps for the active filters. A project row is visible when it
-   * passes RAG/stage and its own title or an ancestor's matches the text; a
-   * programme/portfolio stays visible while any descendant is visible (or its
-   * own title matches). With no filter active everything is visible, including
-   * empty tiers.
+   * Visibility maps for the active filters. The type filter switches which
+   * tiers render at all (portfolios / programmes / projects); text, RAG and
+   * stage filters then narrow within those tiers. A project row is visible
+   * when it passes RAG/stage and its own title or an ancestor's matches the
+   * text; a programme/portfolio stays visible while any descendant is visible
+   * (or its own title matches). With no filter active everything is visible,
+   * including empty tiers.
    */
   const visibility = $derived.by(() => {
     const pfVisible = new Map();
@@ -336,6 +347,11 @@
       (filterRag === 'all' || (pr.rag_status || 'green') === filterRag) &&
       (filterStage === 'all' || pr.current_stage === filterStage);
 
+    // Tiers the type filter keeps on screen; the rest are hidden entirely.
+    const showProgrammes = filterType !== 'portfolios';
+    const showProjects = filterType !== 'portfolios' && filterType !== 'programmes';
+    const contentFilters = q !== '' || filterRag !== 'all' || filterStage !== 'all';
+
     for (const pf of portfolios) {
       let anyDescendant = false;
       const pfTitleMatch = matches(pf.title);
@@ -343,24 +359,35 @@
       for (const pg of pf.programmes ?? []) {
         const pgTextOk = q === '' || matches(pg.title) || pfTitleMatch;
         let anyProject = false;
-        for (const pr of pg.projects ?? []) {
-          const vis = (q === '' || matches(pr.title) || pgTextOk) && projectPasses(pr);
-          prVisible.set(pr.id, vis);
-          if (vis) anyProject = true;
+        if (showProjects) {
+          for (const pr of pg.projects ?? []) {
+            const vis = (q === '' || matches(pr.title) || pgTextOk) && projectPasses(pr);
+            prVisible.set(pr.id, vis);
+            if (vis) anyProject = true;
+          }
         }
-        // A parent with no visible children is only kept when its own title
-        // matched the search text.
-        pgVisible.set(pg.id, (q !== '' && (matches(pg.title) || pfTitleMatch)) || anyProject);
-        if (pgVisible.get(pg.id)) anyDescendant = true;
-      }
-
-      for (const pr of pf.standalone_projects ?? []) {
-        const vis = (q === '' || matches(pr.title) || pfTitleMatch) && projectPasses(pr);
-        prVisible.set(pr.id, vis);
+        // A tier kept by the type filter shows wholesale when no content
+        // filter is active; otherwise a programme survives on its own title
+        // match or a matching project below it.
+        const vis = !showProgrammes
+          ? false
+          : !contentFilters
+            ? true
+            : (q !== '' && (matches(pg.title) || pfTitleMatch)) || anyProject;
+        pgVisible.set(pg.id, vis);
         if (vis) anyDescendant = true;
       }
 
-      pfVisible.set(pf.id, (q !== '' && pfTitleMatch) || anyDescendant);
+      if (showProjects) {
+        for (const pr of pf.standalone_projects ?? []) {
+          const vis = (q === '' || matches(pr.title) || pfTitleMatch) && projectPasses(pr);
+          prVisible.set(pr.id, vis);
+          if (vis) anyDescendant = true;
+        }
+      }
+
+      const pfVis = !contentFilters ? true : (q !== '' && pfTitleMatch) || anyDescendant;
+      pfVisible.set(pf.id, pfVis);
     }
     return { pfVisible, pgVisible, prVisible };
   });
@@ -567,6 +594,16 @@
           class="w-56 rounded-md border border-[var(--color-ds-border,#e5e7eb)] bg-ds-background-input px-2 py-1"
         />
         <select
+          value={filterType}
+          onchange={(e) => (filterType = e.target.value)}
+          class="rounded-md border border-[var(--color-ds-border,#e5e7eb)] bg-ds-background-input px-2 py-1"
+        >
+          <option value="all">{t('p3m.allLevels')}</option>
+          <option value="portfolios">{t('p3m.portfolios')}</option>
+          <option value="programmes">{t('p3m.programmes')}</option>
+          <option value="projects">{t('p3m.projects')}</option>
+        </select>
+        <select
           value={filterRag}
           onchange={(e) => (filterRag = e.target.value)}
           class="rounded-md border border-[var(--color-ds-border,#e5e7eb)] bg-ds-background-input px-2 py-1"
@@ -587,7 +624,7 @@
           {/each}
         </select>
         {#if filtersActive}
-          <button type="button" class="p3m-action" onclick={() => { filterText = ''; filterRag = 'all'; filterStage = 'all'; }}>
+          <button type="button" class="p3m-action" onclick={() => { filterText = ''; filterRag = 'all'; filterStage = 'all'; filterType = 'all'; }}>
             <IconX size={12} /> {t('p3m.clearFilters')}
           </button>
         {/if}
@@ -613,12 +650,12 @@
         </div>
       {:else}
     {#each portfolios as pf (pf.id)}
-      {@const open = expanded[pf.id] !== false}
+      {@const open = expanded[pfKey(pf.id)] !== false}
       {#if visibility.pfVisible.get(pf.id)}
       <div class="mb-2 overflow-hidden rounded-lg border border-[var(--color-ds-border,#e5e7eb)]">
         <div class="flex items-center">
-          <button type="button" class="p3m-node-row p3m-pf min-w-0 flex-1" onclick={() => toggle(pf.id)}>
-            <IconChevronRight class={open ? 'rotated' : ''} size={16} />
+          <button type="button" class="p3m-node-row p3m-pf min-w-0 flex-1" onclick={() => toggle(pfKey(pf.id))}>
+            <IconChevronRight class={'transition-transform duration-150 ease-out' + (open ? ' rotate-90' : '')} size={16} />
             <span class="inline-block h-2.5 w-2.5 shrink-0 rounded-full" style="background: {ragColor(pf.rollup?.rag_status ?? pf.rag_status)}"></span>
             <span class="font-medium">{pf.title}</span>
             <span class="p3m-meta">
@@ -812,12 +849,18 @@
               </div>
             {/if}
 
+            {#if (pf.programmes ?? []).some((pg) => visibility.pgVisible.get(pg.id))}
+              <div class="mx-6 mt-2 overflow-hidden rounded-md border border-[var(--color-ds-border,#e5e7eb)]">
+                <div class="flex items-center gap-2 border-b border-[var(--color-ds-border,#e5e7eb)] bg-ds-surface-hovered px-3 py-1">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-ds-text-muted,#6b7280)]">{t('p3m.programmes')} ({(pf.programmes ?? []).filter((pg) => visibility.pgVisible.get(pg.id)).length})</span>
+                </div>
+                <div class="px-2 py-1">
             {#each pf.programmes ?? [] as pg (pg.id)}
-              {@const pgOpen = expanded[pg.id] !== false}
+              {@const pgOpen = expanded[pgKey(pg.id)] !== false}
               {#if visibility.pgVisible.get(pg.id)}
               <div class="flex items-center">
-                <button type="button" class="p3m-node-row p3m-pg min-w-0 flex-1" onclick={() => toggle(pg.id)}>
-                  <IconChevronRight class={pgOpen ? 'rotated' : ''} size={14} />
+                <button type="button" class="p3m-node-row p3m-pg min-w-0 flex-1" onclick={() => toggle(pgKey(pg.id))}>
+                  <IconChevronRight class={'transition-transform duration-150 ease-out' + (pgOpen ? ' rotate-90' : '')} size={14} />
                   <span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background: {ragColor(pg.rollup?.rag_status ?? pg.rag_status)}"></span>
                   <span>{pg.title}</span>
                   <span class="p3m-meta">{pg.projects?.length ?? 0} {t('p3m.projects')}</span>
@@ -848,7 +891,7 @@
               </div>
 
               {#if pgOpen}
-                <div class="border-l-2 border-[var(--color-ds-border,#e5e7eb)] ml-10">
+                <div class="ml-6 mt-1 overflow-hidden rounded-md border border-[var(--color-ds-border,#e5e7eb)] bg-ds-surface">
                   <div class="flex items-center gap-2 px-4 py-1.5">
                     <button type="button" class="p3m-action" onclick={() => openProjectForm(pf.id, pg.id)}>
                       <IconPlus size={14} /> {t('p3m.addProject')}
@@ -881,11 +924,11 @@
                   {/if}
 
                   {#each pg.projects ?? [] as pr (pr.id)}
-                    {@const prOpen = expanded[pr.id] === true}
+                    {@const prOpen = expanded[prKey(pr.id)] === true}
                     {#if visibility.prVisible.get(pr.id)}
                     <div class="flex items-center">
-                      <button type="button" class="p3m-node-row p3m-pr min-w-0 flex-1" onclick={() => toggle(pr.id)}>
-                        <IconChevronRight class={prOpen ? 'rotated' : ''} size={14} />
+                      <button type="button" class="p3m-node-row p3m-pr min-w-0 flex-1" onclick={() => toggle(prKey(pr.id))}>
+                        <IconChevronRight class={'transition-transform duration-150 ease-out' + (prOpen ? ' rotate-90' : '')} size={14} />
                         <span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background: {ragColor(pr.rag_status)}"></span>
                         <span
                           class="cursor-pointer hover:text-[var(--color-ds-accent-blue,#2563eb)] hover:underline"
@@ -935,7 +978,7 @@
                     {/if}
 
                     {#if prOpen}
-                      <P3MProjectDetail project={pr} stages={stages} onChanged={onChanged} onClose={() => toggle(pr.id)} />
+                      <P3MProjectDetail project={pr} stages={stages} onChanged={onChanged} onClose={() => toggle(prKey(pr.id))} />
                     {/if}
                     {/if}
                   {/each}
@@ -943,13 +986,22 @@
               {/if}
               {/if}
             {/each}
+                </div>
+              </div>
+            {/if}
 
+            {#if (pf.standalone_projects ?? []).some((pr) => visibility.prVisible.get(pr.id))}
+              <div class="mx-6 mt-2 overflow-hidden rounded-md border border-[var(--color-ds-border,#e5e7eb)]">
+                <div class="flex items-center gap-2 border-b border-[var(--color-ds-border,#e5e7eb)] bg-ds-surface-hovered px-3 py-1">
+                  <span class="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-ds-text-muted,#6b7280)]">{t('p3m.projects')} ({(pf.standalone_projects ?? []).filter((pr) => visibility.prVisible.get(pr.id)).length})</span>
+                </div>
+                <div class="px-2 py-1">
             {#each pf.standalone_projects ?? [] as pr (pr.id)}
-              {@const prOpen = expanded[pr.id] === true}
+              {@const prOpen = expanded[prKey(pr.id)] === true}
               {#if visibility.prVisible.get(pr.id)}
               <div class="flex items-center ml-6">
-                <button type="button" class="p3m-node-row p3m-pr min-w-0 flex-1" onclick={() => toggle(pr.id)}>
-                  <IconChevronRight class={prOpen ? 'rotated' : ''} size={14} />
+                <button type="button" class="p3m-node-row p3m-pr min-w-0 flex-1" onclick={() => toggle(prKey(pr.id))}>
+                  <IconChevronRight class={'transition-transform duration-150 ease-out' + (prOpen ? ' rotate-90' : '')} size={14} />
                   <span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background: {ragColor(pr.rag_status)}"></span>
                   <span
                     class="cursor-pointer hover:text-[var(--color-ds-accent-blue,#2563eb)] hover:underline"
@@ -985,10 +1037,13 @@
               {/if}
 
               {#if prOpen}
-                <P3MProjectDetail project={pr} stages={stages} onChanged={onChanged} onClose={() => toggle(pr.id)} />
+                <P3MProjectDetail project={pr} stages={stages} onChanged={onChanged} onClose={() => toggle(prKey(pr.id))} />
               {/if}
               {/if}
             {/each}
+                </div>
+              </div>
+            {/if}
 
             {#if (pf.programmes?.length ?? 0) === 0 && (pf.standalone_projects?.length ?? 0) === 0}
               <div class="px-10 py-3 text-xs text-[var(--color-ds-text-muted,#6b7280)]">{t('p3m.noData')}</div>
@@ -1031,10 +1086,6 @@
 
   .p3m-pr {
     padding-left: 2.5rem;
-  }
-
-  .rotated {
-    transform: rotate(90deg);
   }
 
   .p3m-meta {

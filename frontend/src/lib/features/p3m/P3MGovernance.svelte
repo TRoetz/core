@@ -439,7 +439,7 @@
               <tr class="border-b border-[var(--color-ds-border,#e5e7eb)]">
                 <td class="py-1.5 pr-3">
                   <button type="button" class="cursor-pointer" onclick={() => (expandedGates[gate.id] = !open)} aria-label={t('p3m.artifacts')}>
-                    <IconChevronRight size={14} class={open ? 'rotated' : ''} />
+                    <IconChevronRight size={14} class={'transition-transform duration-150 ease-out' + (open ? ' rotate-90' : '')} />
                   </button>
                 </td>
                 <td class="py-1.5 pr-3">{projectTitleById.get(gate.project_id) ?? `#${gate.project_id}`}</td>
@@ -756,8 +756,4 @@
   </div>
 {/if}
 
-<style>
-  .rotated {
-    transform: rotate(90deg);
-  }
-</style>
+
