@@ -1789,6 +1789,9 @@ export default {
     cpmTaskLeave: 'Leave {days}',
     cpmRiskBadge: 'Risks {count}',
     cpmDecisionBadge: 'Decisions {count}',
+    cpmFlowTitle: 'Critical path flow',
+    cpmFlowCrossProject: 'cross-project',
+    cpmFlowLegend: 'Red: critical path (zero float). Dashed: cross-project dependency.',
 
     // Leave impact (resource allocations + CPM tasks)
     leaveImpactTitle: 'Leave impact',

@@ -21,6 +21,10 @@ type cpmNode struct {
 	workspaceID int
 	start       time.Time
 	end         time.Time
+	// Owning P3M project (lowest project id linking the workspace when
+	// several do); copied into the scheduled task for UI attribution.
+	projectID    *int
+	projectTitle string
 }
 
 // cpmEdge is a "blocks" dependency: src must finish before dst starts.
@@ -30,9 +34,10 @@ type cpmEdge struct{ src, dst int }
 // are only meaningful when tasks is non-empty.
 type cpmResult struct {
 	tasks        []models.P3MCriticalPathTask
-	projectStart time.Time // earliest start across all tasks (UTC midnight)
-	projectEnd   time.Time // latest inclusive finish across all tasks (UTC midnight)
-	criticalIDs  []int     // critical task ids in topological order
+	edges        []models.P3MCriticalPathEdge // every used "blocks" edge, scheduler order
+	projectStart time.Time                    // earliest start across all tasks (UTC midnight)
+	projectEnd   time.Time                    // latest inclusive finish across all tasks (UTC midnight)
+	criticalIDs  []int                        // critical task ids in topological order
 }
 
 const cpmDay = 24 * time.Hour
@@ -56,7 +61,11 @@ func cpmDateAt(idx int64) time.Time { return cpmEpoch.Add(time.Duration(idx) * c
 // *models.P3MCPMCycleError when the edges contain a cycle.
 func computeCPM(nodes []cpmNode, edges []cpmEdge) (*cpmResult, error) {
 	if len(nodes) == 0 {
-		return &cpmResult{tasks: []models.P3MCriticalPathTask{}, criticalIDs: []int{}}, nil
+		return &cpmResult{
+			tasks:       []models.P3MCriticalPathTask{},
+			edges:       []models.P3MCriticalPathEdge{},
+			criticalIDs: []int{},
+		}, nil
 	}
 
 	idx := make(map[int]int, len(nodes))
@@ -67,12 +76,14 @@ func computeCPM(nodes []cpmNode, edges []cpmEdge) (*cpmResult, error) {
 	preds := make([][]int, len(nodes))
 	succs := make([][]int, len(nodes))
 	indeg := make([]int, len(nodes))
+	usedEdges := make([]models.P3MCriticalPathEdge, 0, len(edges))
 	for _, e := range edges {
 		si, okS := idx[e.src]
 		di, okD := idx[e.dst]
 		if !okS || !okD || si == di {
 			continue // defensive: ignore dangling or self edges
 		}
+		usedEdges = append(usedEdges, models.P3MCriticalPathEdge{SourceItemID: e.src, TargetItemID: e.dst})
 		preds[di] = append(preds[di], si)
 		succs[si] = append(succs[si], di)
 		indeg[di]++
@@ -178,6 +189,8 @@ func computeCPM(nodes []cpmNode, edges []cpmEdge) (*cpmResult, error) {
 			ItemID:         n.id,
 			Title:          n.title,
 			WorkspaceID:    n.workspaceID,
+			ProjectID:      n.projectID,
+			ProjectTitle:   n.projectTitle,
 			StartDate:      cpmDateAt(cpmDayIndex(n.start)),
 			EndDate:        cpmDateAt(cpmDayIndex(n.end)),
 			DurationDays:   dur[i],
@@ -192,6 +205,7 @@ func computeCPM(nodes []cpmNode, edges []cpmEdge) (*cpmResult, error) {
 
 	return &cpmResult{
 		tasks:        tasks,
+		edges:        usedEdges,
 		projectStart: cpmDateAt(projectStartDay),
 		projectEnd:   cpmDateAt(int64(projectEndExcl) - 1),
 		criticalIDs:  critIDs,
@@ -309,6 +323,36 @@ func (h *P3MHandler) loadCPMNodesAndEdges(ctx context.Context, projectIDs []int)
 		return nil, nil, nil
 	}
 
+	// Attribute each workspace to its owning P3M project (lowest id when
+	// several of the scheduled projects link the same workspace) so the
+	// response can label tasks and flag cross-project edges.
+	wsProjects := make(map[int][]int)
+	projectTitles := make(map[int]string)
+	attrRows, err := h.db.QueryContext(ctx, `
+		SELECT wpw.workspace_id, wpw.p3m_project_id, p.title
+		FROM workspace_p3m_projects wpw
+		JOIN p3m_projects p ON p.id = wpw.p3m_project_id
+		WHERE wpw.p3m_project_id IN (`+joinPlaceholders(ph)+`)
+		ORDER BY wpw.p3m_project_id`, idArgs...)
+	if err != nil {
+		return nil, nil, err
+	}
+	for attrRows.Next() {
+		var wsID, pid int
+		var title string
+		if err := attrRows.Scan(&wsID, &pid, &title); err != nil {
+			attrRows.Close()
+			return nil, nil, err
+		}
+		wsProjects[wsID] = append(wsProjects[wsID], pid)
+		projectTitles[pid] = title
+	}
+	if err := attrRows.Err(); err != nil {
+		attrRows.Close()
+		return nil, nil, err
+	}
+	attrRows.Close()
+
 	wsArgs := make([]any, len(wsIDs))
 	wsPh := make([]string, len(wsIDs))
 	for i, id := range wsIDs {
@@ -335,6 +379,11 @@ func (h *P3MHandler) loadCPMNodesAndEdges(ctx context.Context, projectIDs []int)
 		}
 		n.start = start.Time.UTC().Truncate(cpmDay)
 		n.end = end.Time.UTC().Truncate(cpmDay)
+		if pids := wsProjects[n.workspaceID]; len(pids) > 0 {
+			pid := pids[0]
+			n.projectID = &pid
+			n.projectTitle = projectTitles[pid]
+		}
 		nodes = append(nodes, n)
 		itemIDs = append(itemIDs, n.id)
 	}
@@ -358,7 +407,8 @@ func (h *P3MHandler) loadCPMNodesAndEdges(ctx context.Context, projectIDs []int)
 	depRows, err := h.db.QueryContext(ctx, `
 		SELECT source_item_id, target_item_id FROM item_dependencies
 		WHERE dep_type = 'blocks' AND source_item_id IN (`+joinPlaceholders(itemPh)+`)
-		  AND target_item_id IN (`+joinPlaceholders(itemPh)+`)`, append(append([]any{}, itemArgs...), itemArgs...)...)
+		  AND target_item_id IN (`+joinPlaceholders(itemPh)+`)
+		ORDER BY source_item_id, target_item_id`, append(append([]any{}, itemArgs...), itemArgs...)...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -485,6 +535,7 @@ func (h *P3MHandler) GetProjectCriticalPath(w http.ResponseWriter, r *http.Reque
 		Title:            p.Title,
 		ItemCount:        len(res.tasks),
 		DependencyCount:  depCount,
+		Dependencies:     res.edges,
 		CriticalPathDays: cpmSpanDays(res),
 		Tasks:            res.tasks,
 		CriticalTaskIDs:  res.criticalIDs,
@@ -564,6 +615,7 @@ func (h *P3MHandler) GetProgrammeCriticalPath(w http.ResponseWriter, r *http.Req
 		Title:            pg.Title,
 		ItemCount:        len(res.tasks),
 		DependencyCount:  depCount,
+		Dependencies:     res.edges,
 		CriticalPathDays: cpmSpanDays(res),
 		Tasks:            res.tasks,
 		CriticalTaskIDs:  res.criticalIDs,

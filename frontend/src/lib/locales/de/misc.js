@@ -1205,6 +1205,9 @@ export default {
     cpmTaskLeave: 'Urlaub {days}',
     cpmRiskBadge: 'Risiken {count}',
     cpmDecisionBadge: 'Entscheidungen {count}',
+    cpmFlowTitle: 'Ablauf des kritischen Pfads',
+    cpmFlowCrossProject: 'projektübergreifend',
+    cpmFlowLegend: 'Rot: kritischer Pfad (null Puffer). Gestrichelt: projektübergreifende Abhängigkeit.',
 
     // Leave impact (resource allocations + CPM tasks)
     leaveImpactTitle: 'Auswirkungen von Urlauben',

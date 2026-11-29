@@ -7,6 +7,7 @@
   import IconX from '@tabler/icons-svelte-runes/icons/x';
   import { confirm } from '../../composables/useConfirm.js';
   import P3MCriticalPath from './P3MCriticalPath.svelte';
+  import P3MCriticalPathFlow from './P3MCriticalPathFlow.svelte';
   import P3MRaidRollup from './P3MRaidRollup.svelte';
   import P3MProjectDetail from './P3MProjectDetail.svelte';
   import P3MProjectForm from './P3MProjectForm.svelte';
@@ -902,6 +903,7 @@
                   <div class="px-4 py-1.5">
                     <h3 class="mb-1 text-xs font-semibold">{t('p3m.criticalPath')}</h3>
                     <P3MCriticalPath entityType="programme" id={pg.id} />
+                    <P3MCriticalPathFlow entityType="programme" id={pg.id} />
                   </div>
 
                   <!-- Programme RAID roll-up across its projects (RAID-006) -->

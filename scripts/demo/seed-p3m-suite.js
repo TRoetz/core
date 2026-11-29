@@ -257,7 +257,7 @@ async function login() {
   const response = await makeRequest('POST', `${BASE_URL}/api/auth/login`, {
     email_or_username: ADMIN_USER,
     password: ADMIN_PASSWORD
-  });
+  }, { 'Sec-Fetch-Site': 'none' });
   if (response.status !== 200) {
     throw new Error(`Login failed: ${response.status} - ${JSON.stringify(response.data)?.slice(0, 300)}`);
   }
@@ -378,7 +378,6 @@ async function ensureP3MHierarchy(session) {
         programme_id: programme.id,
         title: project.title,
         description: `CPM demo project ${project.key}`,
-        current_stage: 'execution',
         budget_approved: 300000,
         start_date: toISODate('2026-12-01'),
         target_completion_date: toISODate('2026-12-31')

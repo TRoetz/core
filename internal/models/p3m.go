@@ -489,9 +489,15 @@ type P3MUpcomingGate struct {
 // Dates are whole days (UTC midnight); *_finish fields are inclusive last
 // working days, so duration_days = finish - start + 1 for the planned window.
 type P3MCriticalPathTask struct {
-	ItemID         int       `json:"item_id"`
-	Title          string    `json:"title"`
-	WorkspaceID    int       `json:"workspace_id"`
+	ItemID      int    `json:"item_id"`
+	Title       string `json:"title"`
+	WorkspaceID int    `json:"workspace_id"`
+	// Owning P3M project. Programme-level responses span several projects;
+	// project-level responses attribute every task to that single project.
+	// Set when the task's workspace is linked to one of the scheduled
+	// projects (the lowest project id wins when several link it).
+	ProjectID      *int      `json:"project_id,omitempty"`
+	ProjectTitle   string    `json:"project_title,omitempty"`
 	StartDate      time.Time `json:"start_date"`
 	EndDate        time.Time `json:"end_date"`
 	DurationDays   float64   `json:"duration_days"`
@@ -508,18 +514,30 @@ type P3MCriticalPathTask struct {
 	PendingDecisions int `json:"pending_decisions"`
 }
 
+// P3MCriticalPathEdge is one "blocks" dependency between two dated work
+// items in a CPM schedule analysis. The edges form the schedule network;
+// the critical subset is the chain of edges whose both ends are critical.
+type P3MCriticalPathEdge struct {
+	SourceItemID int `json:"source_item_id"`
+	TargetItemID int `json:"target_item_id"`
+}
+
 // P3MCriticalPath is the CPM result for a project or programme: every dated
 // work item in its linked workspaces, scheduled with forward and backward
 // passes over "blocks" dependencies. A task is critical when its total float
 // is zero; critical_task_ids lists the critical tasks in topological order so
 // they read as the path that determines the entity's completion date.
 type P3MCriticalPath struct {
-	GeneratedAt      time.Time             `json:"generated_at"`
-	EntityType       string                `json:"entity_type"` // project | programme
-	EntityID         int                   `json:"entity_id"`
-	Title            string                `json:"title"`
-	ItemCount        int                   `json:"item_count"`
-	DependencyCount  int                   `json:"dependency_count"`
+	GeneratedAt     time.Time `json:"generated_at"`
+	EntityType      string    `json:"entity_type"` // project | programme
+	EntityID        int       `json:"entity_id"`
+	Title           string    `json:"title"`
+	ItemCount       int       `json:"item_count"`
+	DependencyCount int       `json:"dependency_count"`
+	// Dependencies lists every "blocks" edge between dated items, in the
+	// deterministic order the scheduler consumed them, for clients drawing
+	// the network (e.g. the critical-path flow panel).
+	Dependencies     []P3MCriticalPathEdge `json:"dependencies"`
 	ProjectStart     *time.Time            `json:"project_start,omitempty"`
 	ProjectEnd       *time.Time            `json:"project_end,omitempty"`
 	CriticalPathDays float64               `json:"critical_path_days"`

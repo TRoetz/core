@@ -936,9 +936,20 @@ func TestP3MResourcesAndAnalytics(t *testing.T) {
 			t.Fatalf("critical_task_ids = %v, want [%d %d] in topological order", critIDs, itemA, itemB)
 		}
 
+		deps, _ := root["dependencies"].([]any)
+		if len(deps) != 1 {
+			t.Fatalf("dependencies = %d edges, want 1: %s", len(deps), snippet(body))
+		}
+		if dep := deps[0].(map[string]any); cfInt(dep["source_item_id"]) != itemA || cfInt(dep["target_item_id"]) != itemB {
+			t.Fatalf("dependencies = %v, want [%d -> %d]", deps, itemA, itemB)
+		}
+
 		var cTask map[string]any
 		for _, tv := range root["tasks"].([]any) {
 			tm := tv.(map[string]any)
+			if got := cfInt(tm["project_id"]); got != prID {
+				t.Fatalf("task %v project_id = %d, want %d: %s", tm["item_id"], got, prID, snippet(body))
+			}
 			if cfInt(tm["item_id"]) == itemC {
 				cTask = tm
 			}
@@ -951,6 +962,185 @@ func TestP3MResourcesAndAnalytics(t *testing.T) {
 		}
 		if b, _ := cTask["is_critical"].(bool); b {
 			t.Fatalf("independent task marked critical")
+		}
+	})
+
+	t.Run("ProgrammeCriticalPath", func(t *testing.T) {
+		// A programme spanning two projects: wsA is linked to BOTH projects
+		// (attribution must pick the lowest project id) and wsB only to projB.
+		// Cross-workspace "blocks" edges are inserted out of order to prove
+		// the response lists dependencies in (source_item_id, target_item_id)
+		// order regardless of insertion order.
+		pgID := p3mE2eCreateProgramme(t, admin, pfID, "E2E P3M M6 CPM Programme")
+		prA := p3mE2eCreateProject(t, admin, "E2E P3M M6 CPM Proj A", map[string]any{"programme_id": pgID})
+		prB := p3mE2eCreateProject(t, admin, "E2E P3M M6 CPM Proj B", map[string]any{"programme_id": pgID})
+		wsA := createWorkspace(t, admin, "e2ep3mc7a")
+		wsB := createWorkspace(t, admin, "e2ep3mc7b")
+		link := func(wsID, projectID int) {
+			if _, err := e2eEnv.db.Exec(`INSERT INTO workspace_p3m_projects (workspace_id, p3m_project_id) VALUES (?, ?)`, wsID, projectID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		link(wsA, prA)
+		link(wsA, prB) // shared workspace: lowest project id (prA) must win
+		link(wsB, prB)
+
+		mkItem := func(wsID, num int, title, start, end string) int {
+			seq := atomic.AddInt64(&p3mE2eFracSeq, 1)
+			res, err := e2eEnv.db.Exec(
+				`INSERT INTO items (workspace_id, workspace_item_number, title, frac_index, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?)`,
+				wsID, num, title, fmt.Sprintf("e2ep3mc7%08d", seq), start, end)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, _ := res.LastInsertId()
+			return int(id)
+		}
+		itemX := mkItem(wsA, 1, "E2E P3M M6 CPM X", "2027-06-01", "2027-06-05") // 5 days, blocks Z
+		itemY := mkItem(wsA, 2, "E2E P3M M6 CPM Y", "2027-06-03", "2027-06-04") // 2 days, blocks Z, floats 1
+		itemZ := mkItem(wsB, 1, "E2E P3M M6 CPM Z", "2027-06-01", "2027-06-03") // pushed to Jun 6..8 by X
+		itemW := mkItem(wsB, 2, "E2E P3M M6 CPM W", "2027-06-09", "2027-06-10") // 2 days after Z
+
+		addEdge := func(src, dst int) {
+			if _, err := e2eEnv.db.Exec(`INSERT INTO item_dependencies (source_item_id, target_item_id) VALUES (?, ?)`, src, dst); err != nil {
+				t.Fatal(err)
+			}
+		}
+		addEdge(itemY, itemZ)
+		addEdge(itemZ, itemW)
+		addEdge(itemX, itemZ) // inserted last; response must still sort edges
+
+		status, body := admin.Get(t, fmt.Sprintf("/api/p3m/programmes/%d/critical-path", pgID))
+		wantStatus(t, "GET", "/api/p3m/programmes/{id}/critical-path", status, body, http.StatusOK)
+		root := mustJSON(t, body).(map[string]any)
+
+		if cfStr(root["entity_type"]) != "programme" || cfInt(root["entity_id"]) != pgID {
+			t.Fatalf("entity = %v/%d, want programme/%d: %s", root["entity_type"], cfInt(root["entity_id"]), pgID, snippet(body))
+		}
+		if got := cfInt(root["item_count"]); got != 4 {
+			t.Fatalf("item_count = %d, want 4: %s", got, snippet(body))
+		}
+		if got := cfInt(root["dependency_count"]); got != 3 {
+			t.Fatalf("dependency_count = %d, want 3: %s", got, snippet(body))
+		}
+		// X (Jun 1..5) blocks Z -> Jun 6..8; W follows Jun 9..10; Y floats.
+		if got := p3mE2eF(root["critical_path_days"]); !p3mE2eApprox(got, 10) {
+			t.Fatalf("critical_path_days = %v, want 10: %s", got, snippet(body))
+		}
+		if got := cfStr(root["project_start"]); !strings.HasPrefix(got, "2027-06-01") {
+			t.Fatalf("project_start = %v, want 2027-06-01", got)
+		}
+		if got := cfStr(root["project_end"]); !strings.HasPrefix(got, "2027-06-10") {
+			t.Fatalf("project_end = %v, want 2027-06-10", got)
+		}
+
+		critIDs, _ := root["critical_task_ids"].([]any)
+		if len(critIDs) != 3 || cfInt(critIDs[0]) != itemX || cfInt(critIDs[1]) != itemZ || cfInt(critIDs[2]) != itemW {
+			t.Fatalf("critical_task_ids = %v, want [%d %d %d] in topological order", critIDs, itemX, itemZ, itemW)
+		}
+
+		deps, _ := root["dependencies"].([]any)
+		wantEdges := [][2]int{{itemX, itemZ}, {itemY, itemZ}, {itemZ, itemW}}
+		if len(deps) != len(wantEdges) {
+			t.Fatalf("dependencies = %d edges, want %d: %s", len(deps), len(wantEdges), snippet(body))
+		}
+		for i, e := range deps {
+			em := e.(map[string]any)
+			if s, d := cfInt(em["source_item_id"]), cfInt(em["target_item_id"]); s != wantEdges[i][0] || d != wantEdges[i][1] {
+				t.Fatalf("dependencies[%d] = %d->%d, want %d->%d: %s", i, s, d, wantEdges[i][0], wantEdges[i][1], snippet(body))
+			}
+		}
+
+		taskByID := func(id int) map[string]any {
+			for _, tv := range root["tasks"].([]any) {
+				tm := tv.(map[string]any)
+				if cfInt(tm["item_id"]) == id {
+					return tm
+				}
+			}
+			t.Fatalf("task %d missing: %s", id, snippet(body))
+			return nil
+		}
+		// wsA is linked to both projects: the lowest project id (prA) must
+		// attribute its tasks; wsB's tasks go to prB.
+		for _, id := range []int{itemX, itemY} {
+			tm := taskByID(id)
+			if got := cfInt(tm["project_id"]); got != prA {
+				t.Fatalf("task %d project_id = %d, want %d (lowest id wins): %s", id, got, prA, snippet(body))
+			}
+			if got := cfStr(tm["project_title"]); got != "E2E P3M M6 CPM Proj A" {
+				t.Fatalf("task %d project_title = %q, want %q", id, got, "E2E P3M M6 CPM Proj A")
+			}
+		}
+		for _, id := range []int{itemZ, itemW} {
+			tm := taskByID(id)
+			if got := cfInt(tm["project_id"]); got != prB {
+				t.Fatalf("task %d project_id = %d, want %d: %s", id, got, prB, snippet(body))
+			}
+			if got := cfStr(tm["project_title"]); got != "E2E P3M M6 CPM Proj B" {
+				t.Fatalf("task %d project_title = %q, want %q", id, got, "E2E P3M M6 CPM Proj B")
+			}
+		}
+		// Y (Jun 3..4) must finish before Z's latest start (Jun 6): one day of
+		// float, so not critical.
+		if got := p3mE2eF(taskByID(itemY)["total_float_days"]); !p3mE2eApprox(got, 1) {
+			t.Fatalf("Y total_float_days = %v, want 1: %s", got, snippet(body))
+		}
+		if b, _ := taskByID(itemY)["is_critical"].(bool); b {
+			t.Fatalf("Y (float 1) marked critical")
+		}
+	})
+
+	t.Run("ProgrammeCPMCycle", func(t *testing.T) {
+		// A "blocks" cycle across two projects' workspaces must yield the
+		// 422 DEPENDENCY_CYCLE error with the cycle's item ids (the shape the
+		// critical-path flow panel renders verbatim).
+		pgID := p3mE2eCreateProgramme(t, admin, pfID, "E2E P3M M6 CPM Cycle Programme")
+		pr1 := p3mE2eCreateProject(t, admin, "E2E P3M M6 CPM Cycle P1", map[string]any{"programme_id": pgID})
+		pr2 := p3mE2eCreateProject(t, admin, "E2E P3M M6 CPM Cycle P2", map[string]any{"programme_id": pgID})
+		ws1 := createWorkspace(t, admin, "e2ep3mc8a")
+		ws2 := createWorkspace(t, admin, "e2ep3mc8b")
+		link := func(wsID, projectID int) {
+			if _, err := e2eEnv.db.Exec(`INSERT INTO workspace_p3m_projects (workspace_id, p3m_project_id) VALUES (?, ?)`, wsID, projectID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		link(ws1, pr1)
+		link(ws2, pr2)
+
+		mkItem := func(wsID, num int, title string) int {
+			seq := atomic.AddInt64(&p3mE2eFracSeq, 1)
+			res, err := e2eEnv.db.Exec(
+				`INSERT INTO items (workspace_id, workspace_item_number, title, frac_index, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?)`,
+				wsID, num, title, fmt.Sprintf("e2ep3mc8%08d", seq), "2027-06-01", "2027-06-05")
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, _ := res.LastInsertId()
+			return int(id)
+		}
+		itemP := mkItem(ws1, 1, "E2E P3M M6 CPM Cycle P")
+		itemQ := mkItem(ws2, 1, "E2E P3M M6 CPM Cycle Q")
+		addEdge := func(src, dst int) {
+			if _, err := e2eEnv.db.Exec(`INSERT INTO item_dependencies (source_item_id, target_item_id) VALUES (?, ?)`, src, dst); err != nil {
+				t.Fatal(err)
+			}
+		}
+		addEdge(itemP, itemQ)
+		addEdge(itemQ, itemP) // cross-project cycle
+
+		status, body := admin.Get(t, fmt.Sprintf("/api/p3m/programmes/%d/critical-path", pgID))
+		wantStatus(t, "GET", "/api/p3m/programmes/{id}/critical-path (cycle)", status, body, http.StatusUnprocessableEntity)
+		root := mustJSON(t, body).(map[string]any)
+		if cfStr(root["code"]) != "DEPENDENCY_CYCLE" {
+			t.Fatalf("code = %v, want DEPENDENCY_CYCLE: %s", root["code"], snippet(body))
+		}
+		seen := map[int]bool{}
+		for _, iv := range root["item_ids"].([]any) {
+			seen[cfInt(iv)] = true
+		}
+		if !seen[itemP] || !seen[itemQ] {
+			t.Fatalf("item_ids = %v, want both cycle items %d and %d", root["item_ids"], itemP, itemQ)
 		}
 	})
 }

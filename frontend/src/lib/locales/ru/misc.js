@@ -1020,6 +1020,9 @@ export default {
     cpmTaskLeave: 'Отпуск {days}',
     cpmRiskBadge: 'Риски {count}',
     cpmDecisionBadge: 'Решения {count}',
+    cpmFlowTitle: 'Поток критического пути',
+    cpmFlowCrossProject: 'межпроектная',
+    cpmFlowLegend: 'Красный: критический путь (ноль резерва времени). Пунктир: межпроектная зависимость.',
 
     // Leave impact (resource allocations + CPM tasks)
     leaveImpactTitle: 'Влияние отпусков',

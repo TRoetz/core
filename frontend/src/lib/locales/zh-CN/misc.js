@@ -1303,6 +1303,9 @@ export default {
     cpmTaskLeave: '休假 {days}',
     cpmRiskBadge: '风险 {count}',
     cpmDecisionBadge: '决策 {count}',
+    cpmFlowTitle: '关键路径流程',
+    cpmFlowCrossProject: '跨项目',
+    cpmFlowLegend: '红色：关键路径（零浮动）。虚线：跨项目依赖。',
 
     // Leave impact (resource allocations + CPM tasks)
     leaveImpactTitle: '休假影响',

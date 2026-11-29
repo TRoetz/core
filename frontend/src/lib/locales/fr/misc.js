@@ -1738,6 +1738,9 @@ export default {
     cpmTaskLeave: 'Congé {days}',
     cpmRiskBadge: 'Risques {count}',
     cpmDecisionBadge: 'Décisions {count}',
+    cpmFlowTitle: 'Flux du chemin critique',
+    cpmFlowCrossProject: 'inter-projets',
+    cpmFlowLegend: 'Rouge : chemin critique (flottement nul). Pointillé : dépendance inter-projets.',
 
     // Leave impact (resource allocations + CPM tasks)
     leaveImpactTitle: "Impact des congés",
