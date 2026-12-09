@@ -217,6 +217,11 @@ export const p3m = {
   createClosureRecord: (projectId, data) => post(`/p3m/projects/${projectId}/closure-record`, data),
   updateClosureRecord: (id, data) => put(`/p3m/closure-records/${id}`, data),
 
+  // Project delivery brief: fixed 15-section tree with per-section page links.
+  getProjectBrief: (projectId) => fetchAPI(`/p3m/projects/${projectId}/brief`),
+  setProjectBriefSection: (projectId, sectionKey, pageId) =>
+    put(`/p3m/projects/${projectId}/brief/${sectionKey}`, { page_id: pageId }),
+
   // OHP portfolio report (RPT-001..015): RAG history, status reports, ELT
   // decision coversheets, change capacity, reference values and the assembled
   // report document.

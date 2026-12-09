@@ -896,6 +896,52 @@ type P3MFinanceAlertRule struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// P3MBriefSectionDef is one fixed delivery-brief section. Group "" = standalone.
+type P3MBriefSectionDef struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Group string `json:"group"`
+}
+
+// P3MBriefSectionDefs is the delivery-brief section tree in display order.
+var P3MBriefSectionDefs = []P3MBriefSectionDef{
+	{Key: "scope_in", Label: "In Scope", Group: "Scope"},
+	{Key: "scope_out", Label: "Out of Scope", Group: "Scope"},
+	{Key: "req_functional", Label: "Functional", Group: "Requirements"},
+	{Key: "req_nonfunctional", Label: "Non-functional", Group: "Requirements"},
+	{Key: "req_security", Label: "Security", Group: "Requirements"},
+	{Key: "req_data", Label: "Data", Group: "Requirements"},
+	{Key: "req_integration", Label: "Integration", Group: "Requirements"},
+	{Key: "dep_internal", Label: "Internal", Group: "Dependencies"},
+	{Key: "dep_external", Label: "External", Group: "Dependencies"},
+	{Key: "dep_technical", Label: "Technical", Group: "Dependencies"},
+	{Key: "dep_delivery", Label: "Delivery", Group: "Dependencies"},
+	{Key: "constraints", Label: "Constraints", Group: ""},
+	{Key: "assumptions", Label: "Assumptions", Group: ""},
+	{Key: "risks", Label: "Risks", Group: ""},
+	{Key: "acceptance_criteria", Label: "Acceptance Criteria", Group: ""},
+}
+
+// P3MValidBriefSectionKey reports whether key is a delivery-brief section.
+func P3MValidBriefSectionKey(key string) bool {
+	for _, d := range P3MBriefSectionDefs {
+		if d.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// P3MBriefSection is the stored link row; PageID nil = unlinked.
+type P3MBriefSection struct {
+	ID         int       `json:"id"`
+	ProjectID  int       `json:"project_id"`
+	SectionKey string    `json:"section_key"`
+	PageID     *int      `json:"page_id"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 // P3MClosureRecord is the closure & handover record for a project (CLS-001);
 // OutstandingItems auto-populates from open RAID items at capture.
 type P3MClosureRecord struct {

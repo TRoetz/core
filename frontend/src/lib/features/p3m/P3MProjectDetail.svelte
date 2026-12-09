@@ -9,6 +9,7 @@
   import P3MChangeAssessments from './P3MChangeAssessments.svelte';
   import P3MFinanceAlerts from './P3MFinanceAlerts.svelte';
   import P3MClosureRecord from './P3MClosureRecord.svelte';
+  import P3MProjectBrief from './P3MProjectBrief.svelte';
   import { formatMoney, formatDate, ragColor, ragLabel, stageLabel } from './utils.js';
 
   let { project = null, stages = [], onChanged = () => {}, onClose = () => {} } = $props();
@@ -598,6 +599,9 @@
 
     <!-- Financial exception alert rules for this project (FIN-009) -->
     <P3MFinanceAlerts project={project} />
+
+    <!-- Delivery brief: per-section page links (scope/requirements/dependencies/...) -->
+    <P3MProjectBrief project={project} />
 
     <!-- Closure & handover record gates the close stage (CLS-001) -->
     <P3MClosureRecord project={project} />

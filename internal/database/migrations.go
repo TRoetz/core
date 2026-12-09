@@ -5189,6 +5189,36 @@ var Catalog = []Migration{
 			);
 		`,
 	},
+	{
+		Version:       "20261201_p3m_brief_sections",
+		Name:          "P3M project delivery brief: per-section page links",
+		CheckSQLite:   sqliteTableCheck("p3m_brief_sections"),
+		CheckPostgres: pgTableCheck("p3m_brief_sections"),
+		SQLite: `
+			CREATE TABLE IF NOT EXISTS p3m_brief_sections (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				project_id INTEGER NOT NULL REFERENCES p3m_projects(id) ON DELETE CASCADE,
+				section_key TEXT NOT NULL,
+				page_id INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+				created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				UNIQUE (project_id, section_key)
+			);
+			CREATE INDEX IF NOT EXISTS idx_p3m_brief_page ON p3m_brief_sections(page_id);
+		`,
+		Postgres: `
+			CREATE TABLE IF NOT EXISTS p3m_brief_sections (
+				id SERIAL PRIMARY KEY,
+				project_id INTEGER NOT NULL REFERENCES p3m_projects(id) ON DELETE CASCADE,
+				section_key TEXT NOT NULL,
+				page_id INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				UNIQUE (project_id, section_key)
+			);
+			CREATE INDEX IF NOT EXISTS idx_p3m_brief_page ON p3m_brief_sections(page_id);
+		`,
+	},
 }
 
 // checkP3MDecisionARBSQLite reports whether the P3M decision/ARB migration's

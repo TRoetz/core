@@ -51,6 +51,11 @@ func RegisterP3MRoutes(deps *Deps) {
 	api.HandleH("DELETE /p3m/projects/{id}", auth(p3mView(http.HandlerFunc(deps.P3M.DeleteProject))))
 	api.HandleH("GET /p3m/projects/{id}/workspaces", auth(p3mView(http.HandlerFunc(deps.P3M.ListProjectWorkspaces))))
 	api.HandleH("PUT /p3m/projects/{id}/workspaces", auth(p3mView(http.HandlerFunc(deps.P3M.SetProjectWorkspaces))))
+	// Delivery brief: per-section page links + page template (the "simple rule"
+	// brief pages for scope/requirements/dependencies/constraints/assumptions/
+	// risks/acceptance criteria).
+	api.HandleH("GET /p3m/projects/{id}/brief", auth(p3mView(http.HandlerFunc(deps.P3M.GetProjectBrief))))
+	api.HandleH("PUT /p3m/projects/{id}/brief/{section_key}", auth(p3mView(http.HandlerFunc(deps.P3M.SetProjectBriefSection))))
 	// Promotion: a project becomes a workspace; the bridge link keeps it tracked.
 	api.HandleH("POST /p3m/projects/{id}/promote-to-workspace", auth(p3mView(http.HandlerFunc(deps.P3M.PromoteProjectToWorkspace))))
 	api.HandleH("GET /p3m/projects/{id}/rollup", auth(p3mView(http.HandlerFunc(deps.P3M.GetProjectRollup))))

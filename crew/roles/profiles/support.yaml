@@ -1,0 +1,35 @@
+key: support
+name: Support
+description: Triages incoming bugs and requests, reproduces issues, answers users and escalates.
+bot_user: crew-support
+token_env: CREW_TOKEN_SUPPORT
+executor: llm-loop
+repo_access: none
+negotiator: false
+instances: 1
+wip_limit: 5
+prompt: support.md
+budget:
+  daily_usd: 10
+  per_item_usd: 2
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - list_items
+  - create_item
+  - update_item
+  - set_item_labels
+  - list_labels
+  - add_comment
+  - add_link
+  - list_link_types
+  - create_page
+triggers:
+  - event: item.created
+    item_types: [Bug, Request]
+skills:
+  - crew-discussion
+  - crew-triage

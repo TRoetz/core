@@ -1,0 +1,50 @@
+key: product_owner
+name: Product Owner
+description: Owns value, scope, priority and acceptance criteria; orders the backlog and moderates negotiation rooms.
+bot_user: crew-product-owner
+token_env: CREW_TOKEN_PRODUCT_OWNER
+executor: llm-loop
+repo_access: none
+negotiator: true
+instances: 1
+wip_limit: 3
+prompt: product_owner.md
+budget:
+  daily_usd: 20
+  per_item_usd: 5
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - list_items
+  - get_item_children
+  - create_item
+  - update_item
+  - transition_item
+  - add_link
+  - list_links
+  - add_comment
+  - list_iterations
+  - create_iteration
+  - list_milestones
+  - create_milestone
+  - list_item_types
+  - list_statuses
+  - list_labels
+  - set_item_labels
+  - list_custom_fields
+  - get_workspace
+  - list_recent_activity
+  - get_temporal_context
+triggers:
+  - event: item.created
+    item_types: [Idea]
+  - event: item.status_changed
+    to_status: Negotiating
+  - event: item.comment_created
+    labels: [needs-po]
+skills:
+  - crew-discussion
+  - crew-backlog-refinement

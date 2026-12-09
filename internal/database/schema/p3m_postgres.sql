@@ -852,3 +852,17 @@ CREATE TABLE IF NOT EXISTS p3m_reference_values (
 	value TEXT NOT NULL,
 	UNIQUE (category, value)
 );
+
+-- Delivery brief: one row per (project, section). page_id optionally links a
+-- workspace page carrying the section's narrative content (ON DELETE SET NULL
+-- keeps the row when the page is deleted; project deletion cascades).
+CREATE TABLE IF NOT EXISTS p3m_brief_sections (
+	id SERIAL PRIMARY KEY,
+	project_id INTEGER NOT NULL REFERENCES p3m_projects(id) ON DELETE CASCADE,
+	section_key TEXT NOT NULL,
+	page_id INTEGER REFERENCES pages(id) ON DELETE SET NULL,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	UNIQUE (project_id, section_key)
+);
+CREATE INDEX IF NOT EXISTS idx_p3m_brief_page ON p3m_brief_sections(page_id);

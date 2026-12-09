@@ -1,0 +1,3 @@
+/* The crew build root is src/crew, so Tailwind must also scan the shared lib components. */
+@import "../app.css";
+@source "../lib";

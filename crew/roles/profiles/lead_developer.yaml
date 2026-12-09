@@ -1,0 +1,40 @@
+key: lead_developer
+name: Lead Developer
+description: Checks Definition of Ready, breaks stories into tasks, assigns work and reviews pull requests.
+bot_user: crew-lead-developer
+token_env: CREW_TOKEN_LEAD_DEVELOPER
+executor: llm-loop
+repo_access: review
+negotiator: false
+instances: 1
+wip_limit: 4
+prompt: lead_developer.md
+budget:
+  daily_usd: 25
+  per_item_usd: 6
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - list_items
+  - get_item_children
+  - create_item
+  - update_item
+  - transition_item
+  - add_link
+  - list_links
+  - add_comment
+  - list_iterations
+  - list_statuses
+  - find_users
+triggers:
+  - event: item.status_changed
+    to_status: Approved
+    item_types: [Story, Bug, Spike]
+  - event: item.status_changed
+    to_status: In Review
+skills:
+  - crew-discussion
+  - crew-code-review

@@ -1,0 +1,42 @@
+key: lead_designer
+name: Lead Designer
+description: Owns UX direction, the design system and design acceptance.
+bot_user: crew-lead-designer
+token_env: CREW_TOKEN_LEAD_DESIGNER
+executor: llm-loop
+repo_access: none
+negotiator: true
+designs: true
+instances: 1
+wip_limit: 3
+prompt: lead_designer.md
+budget:
+  daily_usd: 20
+  per_item_usd: 5
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - create_item
+  - update_item
+  - add_link
+  - add_comment
+  - create_page
+  - update_page
+  - list_pages
+  - create_page_diagram
+  - update_page_diagram
+  - list_page_diagrams
+  - get_page_diagram
+  - list_item_types
+triggers:
+  - event: item.status_changed
+    to_status: Shaping
+    item_types: [Feature]
+  - event: item.comment_created
+    labels: [needs-design]
+skills:
+  - crew-discussion
+  - crew-design-pages

@@ -19,7 +19,7 @@ LDFLAGS=-ldflags="-s -w"
 # Directories
 FRONTEND_DIR=frontend
 
-.PHONY: all build build-linux build-windows build-windows-arm64 clean deps frontend help hooks lint vulncheck dev-build e2e release openapi openapi-v2 openapi-check openapi-v2-check openapi-v2-client-smoke coding-agent-image dev-tools install-golangci-lint install-govulncheck install-deadcode ci-tools-check ci-go ci-frontend ci
+.PHONY: all build build-linux build-windows build-windows-arm64 clean deps frontend help hooks lint vulncheck dev-build e2e release openapi openapi-v2 openapi-check openapi-v2-check openapi-v2-client-smoke coding-agent-image crew crew-frontend crew-build-linux crew-build-windows crew-build-windows-arm64 crew-test crew-lint crew-image crew-release crew-clean dev-tools install-golangci-lint install-govulncheck install-deadcode ci-tools-check ci-go ci-frontend ci
 
 # Tooling. swag is a tool dependency tracked in go.mod (see `tool` directive),
 # so the version is pinned and CI / dev installs always agree. `go tool swag`
@@ -225,6 +225,58 @@ dev-build:
 e2e:
 	go test ./internal/e2e/ -count=1 -timeout 20m
 
+# ---------------------------------------------------------------------------
+# Windshift Crew (crew/) — separate binary, image and crew/v* release tags.
+# Mirrors the Windshift targets above; `make build` never includes Crew.
+# Versioned release builds go through ./crew/release.sh (wraps ./release.sh).
+CREW_BINARY=crew-bin
+CREW_BINARY_UNIX=$(CREW_BINARY)_unix
+CREW_BINARY_WINDOWS=$(CREW_BINARY).exe
+CREW_BINARY_WINDOWS_ARM64=$(CREW_BINARY)-windows-arm64.exe
+CREW_PKG=./crew/cmd/crew
+
+# Build Crew console UI (frontend/src/crew -> crew/web/dist)
+crew-frontend:
+	@echo "Building Crew console UI..."
+	@cd $(FRONTEND_DIR) && npm run build:crew
+
+# Build crew binary (current platform)
+crew:
+	@echo "Building crew binary..."
+	$(GOBUILD) $(LDFLAGS) -o $(CREW_BINARY) -v $(CREW_PKG)
+
+# Build crew for Linux
+crew-build-linux:
+	@echo "Building crew for Linux..."
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GOBUILD) $(LDFLAGS) -o $(CREW_BINARY_UNIX) -v $(CREW_PKG)
+
+# Build crew for Windows
+crew-build-windows:
+	@echo "Building crew for Windows..."
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GOBUILD) $(LDFLAGS) -o $(CREW_BINARY_WINDOWS) -v $(CREW_PKG)
+
+# Build crew for Windows on ARM
+crew-build-windows-arm64:
+	@echo "Building crew for Windows on ARM64..."
+	CGO_ENABLED=0 GOOS=windows GOARCH=arm64 $(GOBUILD) $(LDFLAGS) -o $(CREW_BINARY_WINDOWS_ARM64) -v $(CREW_PKG)
+
+crew-test:
+	$(GOCMD) test ./crew/...
+	@cd $(FRONTEND_DIR) && npx vitest run src/crew
+
+crew-lint:
+	golangci-lint run ./crew/...
+
+crew-image:
+	@echo "Building windshift-crew image..."
+	docker build -f crew/Dockerfile -t windshift-crew:local .
+
+# Versioned Linux/Windows/macOS packages in dist/releases (no publish)
+crew-release:
+	./crew/release.sh build
+
+crew-clean:
+	@rm -f $(CREW_BINARY) $(CREW_BINARY_UNIX) $(CREW_BINARY_WINDOWS) $(CREW_BINARY_WINDOWS_ARM64)
 # Production release build
 release: clean deps frontend build
 	@echo "Production build complete!"
@@ -262,5 +314,11 @@ help:
 	@echo "  make openapi-v2     - Regenerate typed v2 schemas from canonical route metadata"
 	@echo "  make openapi-v2-client-smoke - Generate and compile a pinned Go v2 client"
 	@echo "  make openapi-check  - Validate v1 generation and v2 route/spec parity (used by hooks/CI)"
+	@echo "  make crew           - Build the Windshift Crew binary (crew-bin)"
+	@echo "  make crew-build-linux / crew-build-windows / crew-build-windows-arm64 - Cross-compile crew"
+	@echo "  make crew-frontend  - Build the Crew console UI into crew/web/dist"
+	@echo "  make crew-test      - Run Crew Go + UI tests"
+	@echo "  make crew-image     - Build the windshift-crew Docker image"
+	@echo "  make crew-release   - Versioned Crew packages via ./crew/release.sh build"
 	@echo "  make coding-agent-image - Build the thin ws-carrier image (WS_IMAGE for windshift-agent)"
 	@echo "  make help           - Show this help message"

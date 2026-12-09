@@ -1,0 +1,26 @@
+# Build-context allowlist for crew/Dockerfile (BuildKit picks this up instead of
+# the root .dockerignore). Crew needs the Go module, crew/, the shared internal/
+# packages it re-uses, and the frontend sources for the console UI.
+*
+!go.mod
+!go.sum
+!NOTICE
+!crew/
+!crew/**
+crew/web/dist/*
+!crew/web/dist/.gitkeep
+!internal/
+!internal/**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/.npmrc
+!frontend/jsconfig.json
+!frontend/svelte.config.js
+!frontend/vite.crew.config.js
+!frontend/public/
+!frontend/public/**
+!frontend/src/
+!frontend/src/**
+frontend/node_modules
+frontend/dist

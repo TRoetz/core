@@ -1,0 +1,35 @@
+key: db_engineer_powerbi
+name: Database Engineer (Power BI)
+description: Builds Power BI semantic models, DAX measures, reports and row-level security as source-controlled projects.
+bot_user: crew-db-powerbi
+token_env: CREW_TOKEN_DB_ENGINEER_POWERBI
+executor: coding-cli
+repo_access: write
+negotiator: false
+instances: 1
+wip_limit: 1
+prompt: db_engineer_powerbi.md
+budget:
+  daily_usd: 30
+  per_item_usd: 8
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - get_item_children
+  - update_item
+  - transition_item
+  - add_comment
+  - add_link
+  - log_time
+triggers:
+  - event: item.status_changed
+    to_status: Ready for Dev
+    item_types: [Task, Bug]
+    labels: [crew:powerbi]
+skills:
+  - crew-discussion
+  - crew-implement-task
+  - crew-powerbi

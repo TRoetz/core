@@ -1,0 +1,121 @@
+# Windshift Crew example configuration. Copy to crew.yaml and adjust.
+# Tokens are never stored here: each *_env names an environment variable that
+# holds a Windshift personal access token for the matching bot user.
+
+windshift:
+  url: http://localhost:8080      # Windshift must run with MCP enabled (MCP_ENABLED=true)
+  api_path: /api
+  mcp_path: /mcp
+  token_env: CREW_WINDSHIFT_TOKEN # shared token used by `crew doctor` for connectivity checks
+
+listen: 127.0.0.1:8090            # Negotiation Console + Crew API
+
+store:                            # Crew's own operational DB, never Windshift's
+  driver: sqlite
+  dsn: crew.db
+
+# Projects the crew works on. Each maps a Windshift workspace (key or numeric ID)
+# to a repository; the Console's Workspaces tab shows crew activity per project.
+# Without projects, the tab lists every active non-personal workspace.
+projects:
+  - key: windshift-core
+    windshift_workspace: WS
+    repo: https://github.com/TRoetz/core
+    default_branch: main
+    path: ./checkouts/windshift-core   # local checkout agent terminals start in (optional)
+    commands:
+      build: make build
+      test: go test ./...
+      lint: make lint
+
+# AI connections. They mirror Windshift's Admin → AI → Connections: the same
+# provider types (anthropic, openai, gemini, openrouter, zai, local, ... from
+# llm_providers.json), model, base_url and provider_config. Keys come from env
+# vars. A connection can instead inherit provider and model from a Windshift
+# connection with `windshift_connection: <name>`; Windshift never shares keys,
+# so api_key_env is still needed. Check the result with `crew ai` / `crew ai --test`.
+# With no connections at all, every role uses Windshift's own AI assistant
+# (POST /rest/api/v1/ai/chat with the role token). Windshift's assistant prompt
+# and tools take ~32k tokens, so this fallback needs a model context well above
+# that; otherwise define a connection here.
+ai:
+  # providers_file: llm_providers.json   # optional; defaults to Windshift's built-in catalogue
+  connections:
+    - name: claude
+      provider_type: anthropic
+      model: claude-sonnet-5
+      api_key_env: CREW_AI_ANTHROPIC_KEY
+      default: true                    # used by every role without its own ai.connection
+    - name: gpt
+      provider_type: openai
+      model: gpt-4o
+      api_key_env: CREW_AI_OPENAI_KEY
+    - name: local
+      provider_type: local              # any OpenAI-compatible server (Ollama, vLLM, LM Studio)
+      model: llama3.1
+      base_url: http://localhost:11434/v1
+    # - name: windshift-default
+    #   windshift_connection: Default    # name as shown in Windshift Admin → AI
+    #   api_key_env: CREW_AI_SHARED_KEY
+
+# Knowledge pack: templates (ADR, solution design, integration/API design) and
+# engineering standards written into Windshift pages by `crew pack apply`.
+# Omit `dir` to use the built-in example pack (see `crew pack list`); point it at
+# a directory of markdown (each folder needs an _index.md) to use your own.
+knowledge:
+  # dir: ./handbook
+
+# Skills: SKILL.md playbooks (omp format: one folder per skill with YAML
+# frontmatter name/description and a markdown body). Built-in defaults live in
+# crew/roles/skills; team directories add skills or replace a built-in of the
+# same name. Each role lists its skills (roles.<role>.skills); list them with
+# GET /api/skills or the Console's Team tab.
+skills:
+  # dirs: [./skills]
+
+# Harness defaults for every member's agent terminal. Layers, lowest first:
+# built-in default (omp, rpc-ui, approval write, thinking medium) < this block <
+# roles.<role>.harness < Console edits (.crew/members.json). Governance caps all.
+harness:
+  adapter: omp                      # harness adaptor; omp speaks omp --mode rpc|rpc-ui
+  # command: C:/Tools/omp/omp.exe   # executable (crew.yaml only, never from the Console)
+  mode: rpc-ui                      # rpc-ui also forwards the agent's own questions to the terminal
+  approval_mode: write              # always-ask | always-ask-cached | write | yolo
+  thinking: medium
+  unattended: wait                  # wait for a human, or deny questions while nobody watches
+  max_time: 2h
+  # model: anthropic/claude-sonnet-5
+  # tool_approvals: { web_search: allow, bash: prompt }
+  # bash_rules:
+  #   - { match: "go test *", approval: allow }
+  #   - { match: "git push*", approval: deny }
+  # restricted_folders: [./secrets]
+  # persist_session: true
+  mcp: isolate                      # isolate: hide the user's/project's own MCP servers; inherit needs governance
+
+# Governance: limits every harness layer, including Console edits.
+governance:
+  adapters: [omp]
+  approval_modes: [always-ask, always-ask-cached, write]  # yolo only when listed here
+  max_cost_usd: 10                  # caps each session's max_cost_usd
+  deny_tools: []                    # agent tools that are always denied
+  work_roots: []                    # extra folders terminals may start in (project paths are allowed)
+  allow_mcp_inherit: false          # allow harness.mcp: inherit (MCP servers outside Crew's allow-list)
+
+# Overrides on top of the embedded role profiles (see `crew roles`).
+# Each role can point at its own AI connection, model or provider_config.
+roles:
+  architect:
+    ai: { connection: claude, model: claude-opus-5 }
+    skills: [crew-discussion, crew-architecture-review]
+    harness: { thinking: high, approval_mode: always-ask }
+  developer:
+    instances: 2
+    wip_limit: 1
+    budget: { daily_usd: 30, per_item_usd: 8 }
+    ai: { connection: gpt }
+  support:
+    token_env: CREW_TOKEN_SUPPORT
+    ai: { connection: local }
+  # devops:
+  #   disabled: true

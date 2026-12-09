@@ -224,3 +224,8 @@ blog/
 /explore_sources.js
 /data-test/
 .demo-session-secret
+
+# Windshift Crew UI build output
+!crew/web/dist/
+crew/web/dist/*
+!crew/web/dist/.gitkeep

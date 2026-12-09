@@ -2283,6 +2283,17 @@ export default {
     closureTitle: 'Closure & handover',
     newClosureRecord: 'Create closure record',
     acceptanceSignoffBy: 'Acceptance sign-off by',
+
+    // Project delivery brief.
+    briefTitle: 'Delivery Brief',
+    briefWorkspace: 'Page workspace',
+    briefNewPage: 'New page',
+    briefLinkPage: 'Link page',
+    briefUnlink: 'Unlink',
+    briefNoPage: 'No page linked',
+    briefSelectWorkspaceHint: 'Select a workspace to create or link pages',
+    briefPageTitle: 'Page title',
+    briefCreate: 'Create',
     acceptanceSignoffAt: 'Signed off at',
     outstandingItems: 'Outstanding items (one per line)',
     lessonsLearned: 'Lessons learned',

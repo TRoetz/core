@@ -1,0 +1,37 @@
+key: tester
+name: Tester
+description: Designs and runs tests from acceptance criteria, records results and files bugs.
+bot_user: crew-tester
+token_env: CREW_TOKEN_TESTER
+executor: coding-cli
+repo_access: write
+negotiator: false
+instances: 1
+wip_limit: 1
+prompt: tester.md
+budget:
+  daily_usd: 20
+  per_item_usd: 5
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - create_item
+  - transition_item
+  - add_comment
+  - add_link
+  - list_test_cases
+  - get_test_case
+  - start_test_run
+  - record_test_result
+  - end_test_run
+  - get_test_run
+  - list_test_runs
+triggers:
+  - event: item.status_changed
+    to_status: In Test
+skills:
+  - crew-discussion
+  - crew-test-run

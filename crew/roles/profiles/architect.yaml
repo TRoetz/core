@@ -1,0 +1,48 @@
+key: architect
+name: Architect
+description: Owns technical direction, feasibility, decomposition, ADRs and non-functional requirements.
+bot_user: crew-architect
+token_env: CREW_TOKEN_ARCHITECT
+executor: llm-loop
+repo_access: read
+negotiator: true
+designs: true
+instances: 1
+wip_limit: 3
+prompt: architect.md
+budget:
+  daily_usd: 25
+  per_item_usd: 6
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - list_items
+  - get_item_children
+  - create_item
+  - update_item
+  - add_link
+  - list_links
+  - list_link_types
+  - add_comment
+  - create_page
+  - update_page
+  - list_pages
+  - create_page_diagram
+  - update_page_diagram
+  - list_page_diagrams
+  - get_page_diagram
+  - list_item_types
+  - get_workspace
+triggers:
+  - event: item.status_changed
+    to_status: Shaping
+    item_types: [Feature, Initiative]
+  - event: item.comment_created
+    labels: [needs-architect]
+skills:
+  - crew-discussion
+  - crew-design-pages
+  - crew-architecture-review

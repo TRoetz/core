@@ -1,0 +1,39 @@
+key: devops
+name: DevOps
+description: Owns CI/CD, environments, release packaging and infrastructure as code.
+bot_user: crew-devops
+token_env: CREW_TOKEN_DEVOPS
+executor: coding-cli
+repo_access: write
+negotiator: false
+instances: 1
+wip_limit: 1
+prompt: devops.md
+budget:
+  daily_usd: 20
+  per_item_usd: 5
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - create_item
+  - update_item
+  - transition_item
+  - add_comment
+  - add_link
+  - list_milestones
+  - create_milestone
+  - create_page
+  - update_page
+triggers:
+  - event: item.status_changed
+    to_status: Ready to Release
+  - event: item.created
+    item_types: [Release]
+  - event: item.comment_created
+    labels: [ci-failure]
+skills:
+  - crew-discussion
+  - crew-release

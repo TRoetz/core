@@ -1,0 +1,33 @@
+key: developer
+name: Developer
+description: Implements tasks with tests on a feature branch and opens pull requests.
+bot_user: crew-developer
+token_env: CREW_TOKEN_DEVELOPER
+executor: coding-cli
+repo_access: write
+negotiator: false
+instances: 2
+wip_limit: 1
+prompt: developer.md
+budget:
+  daily_usd: 30
+  per_item_usd: 8
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - get_item_children
+  - update_item
+  - transition_item
+  - add_comment
+  - add_link
+  - log_time
+triggers:
+  - event: item.status_changed
+    to_status: Ready for Dev
+    item_types: [Task, Bug]
+skills:
+  - crew-discussion
+  - crew-implement-task

@@ -19,11 +19,53 @@ linters:
     - unparam        # Find unused function parameters
     - nilerr         # Check for nil error returns
     - rowserrcheck   # Require rows.Err() after sql.Rows iteration
+    - depguard       # Windshift Crew runtime boundary (see crew/README.md)
     # contextcheck disabled until finding C (service-layer ctx propagation)
     # is addressed — see docs/golang_architecture_review_2026-05-14.md. There
     # are ~50 violations in service code that need ctx-aware signatures first.
 
   settings:
+    depguard:
+      rules:
+        # Crew (crew/) re-uses Windshift libraries but must reach Windshift
+        # data only through MCP/REST, never through in-process services or
+        # the Windshift database. Tests (crew/contracts) are exempt.
+        crew-runtime-boundary:
+          files:
+            - "**/crew/**"
+            - "!$test"
+          deny:
+            - pkg: windshift/internal/repository
+              desc: Crew must use the Windshift MCP/REST API, not repositories
+            - pkg: windshift/internal/services
+              desc: Crew must use the Windshift MCP/REST API, not in-process services
+            - pkg: windshift/internal/handlers
+              desc: Crew must use the Windshift MCP/REST API
+            - pkg: windshift/internal/router
+              desc: Crew must use the Windshift MCP/REST API
+            - pkg: windshift/internal/routes
+              desc: Crew must use the Windshift MCP/REST API
+            - pkg: windshift/internal/restapi
+              desc: Crew must use the Windshift REST API over HTTP
+            - pkg: windshift/internal/mcp
+              desc: Crew is an MCP client; use crew/internal/mcpclient
+            - pkg: windshift/internal/aitools
+              desc: Crew must call AI tools over MCP
+            - pkg: windshift/internal/itemevents
+              desc: Crew must consume events over HTTP (poll/SSE/webhook)
+            - pkg: windshift/internal/standardagent
+              desc: Crew must not run Windshift's in-process agent runtime
+            - pkg: windshift/internal/middleware
+              desc: Crew must not use Windshift's HTTP middleware stack
+        # Windshift ships independently of Crew and must never depend on it.
+        windshift-no-crew:
+          files:
+            - "$all"
+            - "!**/crew/**"
+          deny:
+            - pkg: windshift/crew
+              desc: Windshift must not depend on Windshift Crew
+
     errcheck:
       check-type-assertions: true
       check-blank: false

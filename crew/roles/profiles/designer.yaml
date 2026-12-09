@@ -1,0 +1,40 @@
+key: designer
+name: Designer
+description: Produces detailed UI specs, prototypes, copy and i18n keys for design tasks.
+bot_user: crew-designer
+token_env: CREW_TOKEN_DESIGNER
+executor: coding-cli
+repo_access: write
+negotiator: false
+designs: true
+instances: 1
+wip_limit: 1
+prompt: designer.md
+budget:
+  daily_usd: 15
+  per_item_usd: 4
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - update_item
+  - transition_item
+  - add_comment
+  - create_page
+  - update_page
+  - list_pages
+  - create_page_diagram
+  - update_page_diagram
+  - get_page_diagram
+  - list_page_diagrams
+  - add_link
+triggers:
+  - event: item.status_changed
+    to_status: Ready for Dev
+    item_types: [Design Task]
+skills:
+  - crew-discussion
+  - crew-design-pages
+  - crew-implement-task
