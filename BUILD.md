@@ -23,6 +23,25 @@ make frontend
 make help
 ```
 
+### Using build.ps1 (Windows, no install required)
+
+```powershell
+# Build everything (frontend + server + ws client)
+.\build.ps1
+
+# Skip frontend rebuild (reuse existing frontend/dist)
+.\build.ps1 -SkipFrontend
+
+# Production build (strip symbols, like `make build`)
+.\build.ps1 -Release
+```
+
+If the system Node does not match the pinned versions (`engine-strict` in
+`frontend/.npmrc`), the script provisions a portable Node once into
+`%LOCALAPPDATA%\node-toolchain` and uses it for the session — nothing global
+is modified. Platform gotchas and the Linux/macOS agent workflow live in
+`CLAUDE.md`.
+
 ### Manual Build
 
 ```bash
