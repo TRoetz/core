@@ -1,0 +1,57 @@
+# Windshift Crew local configuration (see crew/crew.example.yaml for full docs).
+# Tokens live in .env at the repo root (gitignored): CREW_WINDSHIFT_TOKEN plus
+# one CREW_TOKEN_<ROLE> per bot user. Load them before running crew:
+#   set -a; . ./.env; set +a
+
+windshift:
+  url: http://localhost:8080
+  api_path: /api
+  mcp_path: /mcp
+  token_env: CREW_WINDSHIFT_TOKEN
+
+listen: 127.0.0.1:8090
+
+store:
+  driver: sqlite
+  dsn: crew.db
+
+projects:
+  - key: windshift-core
+    windshift_workspace: WS
+    repo: https://github.com/TRoetz/core
+    default_branch: main
+    commands:
+      build: make build
+      test: go test ./...
+      lint: make lint
+
+# No AI connections configured: every role uses Windshift's own AI assistant
+# (POST /rest/api/v1/ai/chat with the role token, scope ai:chat). That needs an
+# LLM connection configured in Windshift Admin -> AI; until then discussion
+# replies and agent runs that go through the assistant will fail.
+
+knowledge:
+
+skills:
+
+harness:
+  adapter: omp
+  mode: rpc-ui
+  approval_mode: write
+  thinking: medium
+  unattended: wait
+  max_time: 2h
+  mcp: isolate
+
+governance:
+  adapters: [omp]
+  approval_modes: [always-ask, always-ask-cached, write]
+  max_cost_usd: 10
+  deny_tools: []
+  work_roots: []
+  allow_mcp_inherit: false
+
+roles:
+  architect:
+    skills: [crew-discussion, crew-architecture-review]
+    harness: { thinking: high, approval_mode: always-ask }
