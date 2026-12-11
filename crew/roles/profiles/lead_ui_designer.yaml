@@ -1,0 +1,43 @@
+key: lead_ui_designer
+name: Lead UI Designer
+description: Designs the interface for every Epic that has one - page layouts, UI designs and wireframes as pages on the Epic, aligned to the design system.
+bot_user: crew-lead-ui-designer
+token_env: CREW_TOKEN_LEAD_UI_DESIGNER
+executor: llm-loop
+repo_access: none
+negotiator: false
+designs: true
+instances: 1
+wip_limit: 3
+prompt: lead_ui_designer.md
+budget:
+  daily_usd: 20
+  per_item_usd: 5
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - create_item
+  - update_item
+  - add_link
+  - add_comment
+  - create_page
+  - update_page
+  - list_pages
+  - create_page_diagram
+  - update_page_diagram
+  - list_page_diagrams
+  - get_page_diagram
+  - list_item_types
+triggers:
+  - event: item.status_changed
+    to_status: Shaping
+    item_types: [Epic, Story]
+  - event: item.comment_created
+    labels: [needs-ui-design]
+skills:
+  - crew-discussion
+  - crew-design-pages
+  - crew-epic-design

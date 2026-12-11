@@ -1,0 +1,48 @@
+key: solution_architect
+name: Solution Architect
+description: Owns the shape of the solution. Starts the design chain by breaking a project into Epics, writing the high-level design, and breaking each Epic into Stories and Tasks.
+bot_user: crew-solution-architect
+token_env: CREW_TOKEN_SOLUTION_ARCHITECT
+executor: llm-loop
+repo_access: read
+negotiator: false
+designs: true
+instances: 1
+wip_limit: 3
+prompt: solution_architect.md
+budget:
+  daily_usd: 25
+  per_item_usd: 6
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - list_items
+  - get_item_children
+  - create_item
+  - update_item
+  - add_link
+  - list_links
+  - list_link_types
+  - add_comment
+  - create_page
+  - update_page
+  - list_pages
+  - create_page_diagram
+  - update_page_diagram
+  - list_page_diagrams
+  - get_page_diagram
+  - list_item_types
+  - get_workspace
+triggers:
+  - event: item.status_changed
+    to_status: Shaping
+    item_types: [Initiative, Feature]
+  - event: item.comment_created
+    labels: [needs-solution-design]
+skills:
+  - crew-discussion
+  - crew-design-pages
+  - crew-epic-design

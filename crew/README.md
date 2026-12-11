@@ -6,13 +6,20 @@ and Crew is an MCP client of it. Crew ships separately from Windshift as its own
 binary, Docker image and `crew/v*` release tags, but lives in this repository so
 it can reuse Windshift's Go packages and Svelte UI components.
 
-The team has twelve roles: Product Owner, Architect, Lead Designer, Designer,
-Lead Developer, Developer, Tester, DevOps, Support and three Database Engineers
-(Snowflake, Power BI, and Integration with SSIS/dbt). Humans negotiate new work
-with the PO, Architect and Lead Designer in the Crew Console. Approved work
-becomes Windshift items, which the delivery roles then pick up. Each role
-works as its own Windshift bot user (`crew-<role>`) with its own token and an
+The team has fifteen roles: Product Owner, Architect, Solution Architect, Software
+Architect, Lead Designer, Lead UI Designer, Designer, Lead Developer, Developer, Tester,
+DevOps, Support and three Database Engineers (Snowflake, Power BI, and Integration with
+SSIS/dbt). Humans negotiate new work with the PO, Architect and Lead Designer in the Crew
+Console. Approved work becomes Windshift items, which the delivery roles then pick up.
+Each role works as its own Windshift bot user (`crew-<role>`) with its own token and an
 allow-listed set of MCP tools.
+
+The three design roles form a recursive chain: the **Solution Architect** breaks a project
+into Epics and writes the high-level design, the **Software Architect** turns each Epic
+into UML, C4, class-breakdown and database-architecture pages, and the **Lead UI
+Designer** designs the interface for each Epic that has one. Each design is a Windshift
+page linked from the Epic, and Epics and Tasks follow a user-story + Gherkin convention
+(see the `crew-epic-design` skill).
 
 > Status: Phase 0 (foundations) is done: the CLI, role profiles, MCP client,
 > `doctor`, console, contract tests and the import boundary. The Negotiate panel
