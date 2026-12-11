@@ -35,6 +35,22 @@ func (s *Server) awpRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, results)
 	})
+	mux.HandleFunc("GET /api/awp/agents", func(w http.ResponseWriter, r *http.Request) {
+		agents, err := s.Awp.Agents(r.Context())
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		writeJSON(w, agents)
+	})
+	mux.HandleFunc("POST /api/awp/sync-agents", func(w http.ResponseWriter, r *http.Request) {
+		results, err := s.Awp.SyncAgents(r.Context())
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		writeJSON(w, results)
+	})
 	mux.HandleFunc("POST /api/awp/push", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			WorkspaceID int      `json:"workspace_id"`

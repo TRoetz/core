@@ -159,6 +159,34 @@ func (s *Service) SyncProjects(ctx context.Context) ([]SyncResult, error) {
 	return out, nil
 }
 
+// SyncAgents ensures AWP's agent catalog matches the crew role catalog. It also
+// runs best-effort at serve start when the integration is enabled, so roles
+// configured in crew are live in AWP after a restart.
+func (s *Service) SyncAgents(ctx context.Context) ([]SyncResult, error) {
+	if err := s.requireEnabled(); err != nil {
+		return nil, err
+	}
+	c, err := s.dialAWP(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = c.Close() }()
+	return SyncAgents(ctx, c)
+}
+
+// Agents reports the crew role catalog merged with AWP's agent catalog state.
+func (s *Service) Agents(ctx context.Context) ([]AgentSyncState, error) {
+	if err := s.requireEnabled(); err != nil {
+		return nil, err
+	}
+	c, err := s.dialAWP(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = c.Close() }()
+	return Agents(ctx, c)
+}
+
 func (s *Service) syncProject(ctx context.Context, c *mcpclient.Client, tenant string, p CrewProject, byName map[string]Project) SyncResult {
 	if link, ok := s.Store.ProjectLinkFor(p.Key); ok {
 		return SyncResult{Key: p.Key, AWPProjectID: link.AWPProjectID, Status: "matched"}

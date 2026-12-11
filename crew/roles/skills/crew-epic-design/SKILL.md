@@ -1,6 +1,6 @@
 ---
 name: crew-epic-design
-description: Use when designing a project's Epics and their detailed designs - the recursive Solution Architect -> Software Architect -> Lead UI Designer chain and the Epic/task breakdown convention.
+description: Use when designing a project's Epics and their detailed designs - the recursive chain Solution Architect to Software Architect to Lead UI Designer, plus the Epic/task breakdown convention.
 ---
 
 # Recursive design chain

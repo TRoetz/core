@@ -185,6 +185,32 @@ func newAwpCmd(load func() (config.Config, error), cfgPath *string) *cobra.Comma
 		},
 	}
 
+	syncAgentsCmd := &cobra.Command{
+		Use:   "sync-agents",
+		Short: "Ensure AWP's agent catalog matches the crew role catalog",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var results []awp.SyncResult
+			err := withCtx(func(ctx context.Context, s *awp.Service) error {
+				var err error
+				results, err = s.SyncAgents(ctx)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			if err := print(cmd, results); err != nil {
+				return err
+			}
+			if jsonOut {
+				return nil
+			}
+			for _, r := range results {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s\t%s\n", r.Key, r.Status)
+			}
+			return nil
+		},
+	}
+
 	var workspaceID int
 	pushCmd := &cobra.Command{
 		Use:   "push [item keys...]",
@@ -296,9 +322,9 @@ func newAwpCmd(load func() (config.Config, error), cfgPath *string) *cobra.Comma
 	orchestrateCmd.Flags().IntVar(&orchWorkspace, "workspace", 0, "Windshift workspace id (required)")
 	_ = orchestrateCmd.MarkFlagRequired("workspace")
 
-	for _, c := range []*cobra.Command{status, projectsCmd, syncCmd, pushCmd, pullCmd, orchestrateCmd} {
+	for _, c := range []*cobra.Command{status, projectsCmd, syncCmd, syncAgentsCmd, pushCmd, pullCmd, orchestrateCmd} {
 		c.Flags().BoolVar(&jsonOut, "json", false, "output JSON")
 	}
-	cmd.AddCommand(status, projectsCmd, syncCmd, pushCmd, pullCmd, orchestrateCmd)
+	cmd.AddCommand(status, projectsCmd, syncCmd, syncAgentsCmd, pushCmd, pullCmd, orchestrateCmd)
 	return cmd
 }

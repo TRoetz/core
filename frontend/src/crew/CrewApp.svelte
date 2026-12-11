@@ -8,6 +8,7 @@
   import ProjectsPanel from './ProjectsPanel.svelte';
   import TerminalsPanel from './TerminalsPanel.svelte';
   import MemberConfigModal from './MemberConfigModal.svelte';
+  import AwpPanel from './AwpPanel.svelte';
   import Button from '../lib/components/Button.svelte';
   import IconSettings from '@tabler/icons-svelte-runes/icons/settings';
   import IconTerminal2 from '@tabler/icons-svelte-runes/icons/terminal-2';
@@ -15,11 +16,13 @@
   import IconMessageChatbot from '@tabler/icons-svelte-runes/icons/message-chatbot';
   import IconUsersGroup from '@tabler/icons-svelte-runes/icons/users-group';
   import IconSparkles from '@tabler/icons-svelte-runes/icons/sparkles';
+  import IconCloud from '@tabler/icons-svelte-runes/icons/cloud';
   import { aiStatus, crewApi, describeTrigger, partitionRoles } from './api.js';
 
   const tabs = [
     { id: 'negotiate', label: 'Negotiate', icon: IconMessageChatbot },
     { id: 'projects', label: 'Workspaces', icon: IconFolders },
+    { id: 'awp', label: 'AWP', icon: IconCloud },
     { id: 'team', label: 'Team', icon: IconUsersGroup },
     { id: 'terminals', label: 'Terminals', icon: IconTerminal2 },
     { id: 'ai', label: 'AI', icon: IconSparkles },
@@ -105,6 +108,8 @@
           activeTab = 'negotiate';
         }}
       />
+    {:else if activeTab === 'awp'}
+      <AwpPanel />
     {:else if activeTab === 'terminals'}
       <TerminalsPanel bind:selected={selectedTerminal} bind:startRole={terminalRole} />
     {:else if activeTab === 'ai'}

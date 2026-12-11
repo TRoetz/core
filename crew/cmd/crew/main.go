@@ -146,6 +146,19 @@ func newRootCmd() *cobra.Command {
 				return err
 			}
 			awpSvc.CrewProjects = crewProjectsFrom(proj)
+			if awpSvc.Enabled() {
+				// Best-effort: roles configured in crew are live in AWP's catalog after a
+				// restart; a failure here never blocks the console (sync on demand still works).
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+					defer cancel()
+					if _, err := awpSvc.SyncAgents(ctx); err != nil {
+						slog.Warn("awp agent sync failed; retry with 'crew awp sync-agents'", "error", err)
+					} else {
+						slog.Info("awp agent catalog synced")
+					}
+				}()
+			}
 			agents, err := newAgentHarness(&cfg, team, filepath.Dir(roomsFile))
 			if err != nil {
 				return err

@@ -78,6 +78,12 @@ export const crewApi = {
   terminalInput: (id, kind, text = '') => postJSON(`${terminal(id)}/input`, { kind, text }),
   answer: (id, answer) => postJSON(`${terminal(id)}/answer`, answer),
   terminalEventsUrl: (id) => `${terminal(id)}/events`,
+  // AgenticWorkPlatform integration; routes return service errors while awp.enabled is off.
+  awpStatus: () => getJSON('api/awp/status'),
+  awpProjects: () => getJSON('api/awp/projects'),
+  awpAgents: () => getJSON('api/awp/agents'),
+  awpSync: () => postJSON('api/awp/sync'),
+  awpSyncAgents: () => postJSON('api/awp/sync-agents'),
 };
 
 /** Link to a Windshift item. */
