@@ -66998,6 +66998,277 @@
         ],
         "type": "object"
       },
+      "PostAuthIntrospectPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "description": "The token value.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "type": "object"
+      },
+      "PostAuthIntrospectResult": {
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "additionalProperties": false,
+            "properties": {
+              "active": {
+                "description": "The active value.",
+                "type": "boolean"
+              },
+              "email": {
+                "description": "The email value.",
+                "type": "string"
+              },
+              "groups": {
+                "description": "The groups value.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "created_at": {
+                      "description": "The created at value.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "created_by": {
+                      "description": "The created by value.",
+                      "nullable": true,
+                      "type": "integer"
+                    },
+                    "created_by_name": {
+                      "description": "The created by name value.",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "The description value.",
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "The id value.",
+                      "type": "integer"
+                    },
+                    "is_active": {
+                      "description": "The is active value.",
+                      "type": "boolean"
+                    },
+                    "is_system_group": {
+                      "description": "The is system group value.",
+                      "type": "boolean"
+                    },
+                    "ldap_common_name": {
+                      "description": "The ldap common name value.",
+                      "type": "string"
+                    },
+                    "ldap_distinguished_name": {
+                      "description": "The ldap distinguished name value.",
+                      "type": "string"
+                    },
+                    "ldap_last_sync_at": {
+                      "description": "The ldap last sync at value.",
+                      "format": "date-time",
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "ldap_sync_enabled": {
+                      "description": "The ldap sync enabled value.",
+                      "type": "boolean"
+                    },
+                    "member_count": {
+                      "description": "The member count value.",
+                      "type": "integer"
+                    },
+                    "members": {
+                      "description": "The members value.",
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "added_at": {
+                            "description": "The added at value.",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "added_by": {
+                            "description": "The added by value.",
+                            "nullable": true,
+                            "type": "integer"
+                          },
+                          "added_by_name": {
+                            "description": "The added by name value.",
+                            "type": "string"
+                          },
+                          "created_at": {
+                            "description": "The created at value.",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "group_id": {
+                            "description": "The group id value.",
+                            "type": "integer"
+                          },
+                          "group_name": {
+                            "description": "The group name value.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The id value.",
+                            "type": "integer"
+                          },
+                          "ldap_last_sync_at": {
+                            "description": "The ldap last sync at value.",
+                            "format": "date-time",
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "ldap_sync_enabled": {
+                            "description": "The ldap sync enabled value.",
+                            "type": "boolean"
+                          },
+                          "scim_managed": {
+                            "description": "The scim managed value.",
+                            "type": "boolean"
+                          },
+                          "updated_at": {
+                            "description": "The updated at value.",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "user_email": {
+                            "description": "The user email value.",
+                            "type": "string"
+                          },
+                          "user_id": {
+                            "description": "The user id value.",
+                            "type": "integer"
+                          },
+                          "user_name": {
+                            "description": "The user name value.",
+                            "type": "string"
+                          },
+                          "user_username": {
+                            "description": "The user username value.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "added_at",
+                          "created_at",
+                          "group_id",
+                          "id",
+                          "ldap_sync_enabled",
+                          "scim_managed",
+                          "updated_at",
+                          "user_id"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "name": {
+                      "description": "The name value.",
+                      "type": "string"
+                    },
+                    "scim_external_id": {
+                      "description": "The scim external id value.",
+                      "type": "string"
+                    },
+                    "scim_managed": {
+                      "description": "The scim managed value.",
+                      "type": "boolean"
+                    },
+                    "updated_at": {
+                      "description": "The updated at value.",
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "created_at",
+                    "description",
+                    "id",
+                    "is_active",
+                    "is_system_group",
+                    "ldap_sync_enabled",
+                    "name",
+                    "scim_managed",
+                    "updated_at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "has_system_admin": {
+                "description": "The has system admin value.",
+                "type": "boolean"
+              },
+              "is_agent": {
+                "description": "The is agent value.",
+                "type": "boolean"
+              },
+              "on_behalf_of": {
+                "additionalProperties": false,
+                "description": "The on behalf of value.",
+                "nullable": true,
+                "properties": {
+                  "email": {
+                    "description": "The email value.",
+                    "type": "string"
+                  },
+                  "user_id": {
+                    "description": "The user id value.",
+                    "type": "integer"
+                  },
+                  "username": {
+                    "description": "The username value.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email",
+                  "user_id",
+                  "username"
+                ],
+                "type": "object"
+              },
+              "permissions": {
+                "description": "The permissions value.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "reason": {
+                "description": "The reason value.",
+                "type": "string"
+              },
+              "user_id": {
+                "description": "The user id value.",
+                "type": "integer"
+              },
+              "username": {
+                "description": "The username value.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "active",
+              "groups",
+              "has_system_admin",
+              "is_agent",
+              "permissions"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
       "PostCollectionCategoriesPayload": {
         "additionalProperties": false,
         "properties": {
@@ -105299,6 +105570,78 @@
         "x-required-any-scopes": [
           "items:read",
           "pages:read"
+        ]
+      }
+    },
+    "/auth/introspect": {
+      "post": {
+        "description": "Introspect a Windshift token. The server validates resource ownership and command preconditions before persisting changes. Unknown JSON fields are rejected when the operation accepts a body.",
+        "operationId": "postAuthIntrospect",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostAuthIntrospectPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostAuthIntrospectResult"
+                }
+              }
+            },
+            "description": "Introspect a Windshift token response."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequestError"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationError"
+          },
+          "403": {
+            "$ref": "#/components/responses/PermissionError"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLargeError"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaTypeError"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimitError"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDocument"
+                }
+              }
+            },
+            "description": "Service Unavailable."
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Introspect a Windshift token",
+        "tags": [
+          "People"
+        ],
+        "x-required-scopes": [
+          "identity:introspect"
         ]
       }
     },

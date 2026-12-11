@@ -698,7 +698,11 @@ type Deps struct {
 	DBRequestTimeout             time.Duration
 	CORS                         Middleware
 	CSRF                         csrfValidator
-	Concurrency                  concurrencyLimiter
+	// Introspect wires the stores for the service-to-service token
+	// introspection surface (POST /auth/introspect, bearer mount only).
+	// Optional: nil keeps the route registered but answering not-configured.
+	Introspect  *IntrospectStore
+	Concurrency concurrencyLimiter
 	// RateLimiter is the per-user request-rate backstop for authenticated v2
 	// routes. Optional: nil leaves v2 unthrottled.
 	RateLimiter requestLimiter
@@ -930,6 +934,7 @@ func buildRoutes(deps Deps) []route {
 	builder := routeBuilder{exposure: ExposureBoth}
 	builder.RawResponse[map[string]any](http.MethodGet, "/openapi.json", http.StatusOK, "application/json", AuthPublic, nil, serveOpenAPI(apispec.V2SpecJSON))
 	builder.Read("/users/me", AuthAuthenticated, []string{"users:read"}, getCurrentUser(deps.Users))
+	registerIntrospectRoute(&builder, deps)
 	registerCatalogRoutes(&builder, deps)
 	registerCustomFieldMutationRoutes(&builder, deps)
 	registerScreenRoutes(&builder, deps)

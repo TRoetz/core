@@ -48,6 +48,10 @@ const (
 	// Users
 	ScopeUsersRead = "users:read"
 
+	// Identity introspection: service-to-service token resolution for relying
+	// parties (StepFlow, AWP). Granted to service PATs; never agent-default.
+	ScopeIdentityIntrospect = "identity:introspect"
+
 	// Per-user preferences (the token owner's own preferences document,
 	// e.g. the SSH TUI's theme/layout persistence)
 	ScopeUserPreferencesRead  = "user-preferences:read"
@@ -266,6 +270,7 @@ var scopeCatalog = []ScopeInfo{
 	{Scope: ScopeCollectionsDelete, Resource: "collections", ResourceLabel: "Collections", Action: "delete", Label: "Delete collections", Description: "Delete owned collections. Destructive — opt in deliberately."},
 
 	{Scope: ScopeUsersRead, Resource: "users", ResourceLabel: "Users", Action: "read", Label: "Read user directory", Description: "Read the user directory.", AgentDefault: true},
+	{Scope: ScopeIdentityIntrospect, Resource: "identity", ResourceLabel: "Identity", Action: "read", Label: "Introspect tokens", Description: "Resolve a Windshift token to identity, effective permissions, and group memberships for relying services."},
 
 	{Scope: ScopeUserPreferencesRead, Resource: "user-preferences", ResourceLabel: "Your preferences", Action: "read", Label: "Read your preferences", Description: "Read the token owner's own preferences document."},
 	{Scope: ScopeUserPreferencesWrite, Resource: "user-preferences", ResourceLabel: "Your preferences", Action: "write", Label: "Update your preferences", Description: "Update the token owner's own preferences document."},
