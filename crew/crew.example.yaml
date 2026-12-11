@@ -8,6 +8,22 @@ windshift:
   mcp_path: /mcp
   token_env: CREW_WINDSHIFT_TOKEN # shared token used by `crew doctor` for connectivity checks
 
+# AgenticWorkPlatform integration (optional). AWP is a governed agent platform
+# (projects, work items, orchestration runs, approvals) exposing MCP at
+# /mcp. When enabled, `crew awp sync` mirrors the crew's projects into AWP
+# projects and `crew awp push`/`pull` relay work items and run status
+# between Windshift and AWP; the Console exposes the same under /api/awp.
+# Identity goes in the X-Actor-Id/X-Tenant-Id headers, which AWP accepts
+# only where its Auth:DevHeaders option is on (local development);
+# production AWP uses Entra JWT, which this connector does not implement.
+awp:
+  enabled: false
+  url: http://127.0.0.1:5080
+  mcp_path: /mcp
+  actor_id: tommi              # sent as X-Actor-Id; or use actor_env below
+  # actor_env: AWP_ACTOR_ID    # environment variable holding the actor id (wins over actor_id)
+  tenant_id: default           # sent as X-Tenant-Id
+
 listen: 127.0.0.1:8090            # Negotiation Console + Crew API
 
 store:                            # Crew's own operational DB, never Windshift's

@@ -141,6 +141,11 @@ func newRootCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			awpSvc, err := newAwpService(&cfg, roomsFile)
+			if err != nil {
+				return err
+			}
+			awpSvc.CrewProjects = crewProjectsFrom(proj)
 			agents, err := newAgentHarness(&cfg, team, filepath.Dir(roomsFile))
 			if err != nil {
 				return err
@@ -156,6 +161,7 @@ func newRootCmd() *cobra.Command {
 					Skills:    agents.Skills,
 					Harness:   agents.Resolver,
 					Terminals: agents.Terminals,
+					Awp:       awpSvc,
 				}).Handler(),
 				ReadHeaderTimeout: 10 * time.Second,
 			}
@@ -182,6 +188,7 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(newAICmd(load))
 	root.AddCommand(newPackCmd(load))
 	root.AddCommand(newAgentCmd(load, &cfgPath))
+	root.AddCommand(newAwpCmd(load, &cfgPath))
 
 	return root
 }

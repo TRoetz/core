@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"windshift/crew/internal/ai"
+	"windshift/crew/internal/awp"
 	"windshift/crew/internal/config"
 	"windshift/crew/internal/mcpclient"
 	"windshift/crew/roles"
@@ -47,6 +48,9 @@ type Doctor struct {
 	Dial       func(ctx context.Context, endpoint, token string) (ToolLister, error)
 	Getenv     func(string) string
 	AI         *ai.Resolver
+	// DialAWP connects to an AgenticWorkPlatform MCP endpoint (identity via
+	// X-Actor-Id/X-Tenant-Id headers).
+	DialAWP func(ctx context.Context, endpoint, actor, tenant string) (ToolLister, error)
 }
 
 func (d *Doctor) defaults() {
@@ -56,6 +60,11 @@ func (d *Doctor) defaults() {
 	if d.Dial == nil {
 		d.Dial = func(ctx context.Context, endpoint, token string) (ToolLister, error) {
 			return mcpclient.Dial(ctx, endpoint, token)
+		}
+	}
+	if d.DialAWP == nil {
+		d.DialAWP = func(ctx context.Context, endpoint, actor, tenant string) (ToolLister, error) {
+			return awp.Dial(ctx, endpoint, actor, tenant)
 		}
 	}
 	if d.Getenv == nil {
@@ -100,10 +109,32 @@ func (d *Doctor) Run(ctx context.Context, cfg *config.Config) []Check {
 		checks = append(checks, Check{"mcp", OK, fmt.Sprintf("%d tools available at %s", len(tools), cfg.Windshift.MCPURL())})
 	}
 
+	checks = append(checks, d.checkAWP(ctx, cfg))
+
 	for i := range team {
 		checks = append(checks, d.checkRole(&team[i], listTools))
 	}
 	return append(checks, d.checkAI(ctx, cfg, team)...)
+}
+
+// checkAWP reports AWP connectivity when the integration is enabled.
+func (d *Doctor) checkAWP(ctx context.Context, cfg *config.Config) Check {
+	if !cfg.Awp.Enabled {
+		return Check{"awp", OK, "not configured (awp.enabled: false)"}
+	}
+	if d.DialAWP == nil {
+		return Check{"awp", Fail, "no AWP dialer configured"}
+	}
+	c, err := d.DialAWP(ctx, cfg.Awp.MCPURL(), cfg.Awp.Actor(), cfg.Awp.Tenant())
+	if err != nil {
+		return Check{"awp", Fail, err.Error()}
+	}
+	defer func() { _ = c.Close() }()
+	tools, err := c.ListTools(ctx)
+	if err != nil {
+		return Check{"awp", Fail, err.Error()}
+	}
+	return Check{"awp", OK, fmt.Sprintf("%d tools available at %s (actor %s, tenant %s)", len(tools), cfg.Awp.MCPURL(), cfg.Awp.Actor(), cfg.Awp.Tenant())}
 }
 
 // checkAI reports, per role, which connection/provider/model it resolves to

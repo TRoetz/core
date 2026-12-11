@@ -141,9 +141,49 @@ type Store struct {
 	DSN    string `yaml:"dsn"`
 }
 
+// Awp connects Crew to an AgenticWorkPlatform (AWP) instance: a governed
+// agent platform (projects, work items, orchestration runs, approvals) that
+// exposes its catalog over MCP. Crew syncs its projects to AWP projects and
+// relays work items and run status between Windshift and AWP. Identity is
+// carried in the X-Actor-Id/X-Tenant-Id headers, which AWP only accepts where
+// its Auth:DevHeaders option is on (local development); production AWP uses
+// Entra JWT, which this connector does not implement.
+type Awp struct {
+	Enabled  bool   `yaml:"enabled"`
+	URL      string `yaml:"url"`
+	MCPPath  string `yaml:"mcp_path"`
+	ActorID  string `yaml:"actor_id"`
+	// ActorEnv optionally names an environment variable holding the actor
+	// id; when set and non-empty it wins over ActorID.
+	ActorEnv string `yaml:"actor_env"`
+	TenantID string `yaml:"tenant_id"`
+}
+
+// MCPURL returns the AWP MCP endpoint, e.g. http://127.0.0.1:5080/mcp.
+func (a Awp) MCPURL() string { return strings.TrimRight(a.URL, "/") + a.MCPPath }
+
+// Actor returns the X-Actor-Id value.
+func (a Awp) Actor() string {
+	if a.ActorEnv != "" {
+		if v := os.Getenv(a.ActorEnv); v != "" {
+			return v
+		}
+	}
+	return a.ActorID
+}
+
+// Tenant returns the X-Tenant-Id value, defaulting to "default".
+func (a Awp) Tenant() string {
+	if a.TenantID == "" {
+		return "default"
+	}
+	return a.TenantID
+}
+
 // Config is the parsed crew.yaml.
 type Config struct {
 	Windshift Windshift `yaml:"windshift"`
+	Awp       Awp       `yaml:"awp"`
 	Listen    string    `yaml:"listen"`
 	Store     Store     `yaml:"store"`
 	Projects  []Project `yaml:"projects"`
@@ -214,7 +254,28 @@ func (c *Config) Validate() error {
 	if err := c.validateHarness(); err != nil {
 		return err
 	}
+	if err := c.validateAwp(); err != nil {
+		return err
+	}
 	return c.validateAI()
+}
+
+func (c *Config) validateAwp() error {
+	a := c.Awp
+	if !a.Enabled {
+		return nil
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("awp.url must be an absolute http(s) URL, got %q", a.URL)
+	}
+	if !strings.HasPrefix(a.MCPPath, "/") {
+		return errors.New("awp.mcp_path must start with /")
+	}
+	if a.Actor() == "" {
+		return errors.New("awp.actor_id (or awp.actor_env naming a set variable) is required when awp is enabled")
+	}
+	return nil
 }
 
 func (c *Config) validateHarness() error {

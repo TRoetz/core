@@ -43,10 +43,11 @@ To run Windshift and Crew together in Docker, see `deploy/crew/docker-compose.ym
 |---|---|
 | `crew version` | Build version (set via ldflags) |
 | `crew roles [--json]` | Enabled roles after `crew.yaml` overrides |
-| `crew doctor [--json]` | Checks the config, `GET /api/version`, the MCP connection, and whether each role token can see the role's tools |
-| `crew serve [--listen] [--rooms-file]` | Crew Console (embedded SPA), `/api/{health,version,roles,ai}`, `/api/negotiate/*` and `/api/projects` |
+| `crew doctor [--json]` | Checks the config, `GET /api/version`, the MCP connection, AWP (when enabled) and whether each role token can see the role's tools |
+| `crew serve [--listen] [--rooms-file]` | Crew Console (embedded SPA), `/api/{health,version,roles,ai}`, `/api/negotiate/*`, `/api/projects` and `/api/awp/*` |
 | `crew agent <role> [--workspace KEY] [--dir PATH] [--thinking]` | Runs a crew member's agent session (harness adaptor, e.g. omp over RPC) in this terminal: type prompts, `/steer`, `/follow`, `/abort`, `/quit`; questions and approvals are asked inline |
 | `crew ai [--json] [--test] [--role]` | Resolved AI connection, provider and model per role; `--test` probes each connection |
+| `crew awp status / projects / sync / push / pull / orchestrate` | AgenticWorkPlatform integration: project sync, work item relay and orchestration (see below) |
 | `crew pack list [--dir]` | Pages in the knowledge pack |
 | `crew pack apply [-w KEY] [--parent-id] [--update] [--dry-run] [--json] [--dir]` | Writes the knowledge pack into a Windshift workspace as pages (idempotent; existing pages are kept unless `--update`) |
 
@@ -156,6 +157,35 @@ replay), `POST /api/terminals/{id}/{input,answer}`.
 To add an adaptor, implement `harness.Adapter` (`crew/internal/harness`) and
 register it in `newAgentHarness` (`crew/cmd/crew/serve.go`).
 
+## AgenticWorkPlatform integration
+
+Crew can integrate with an AgenticWorkPlatform (AWP) instance: a governed
+agent platform with projects, work items, orchestration runs and approvals,
+exposing its catalog over MCP at `/mcp`. Enable it with the `awp:` section in
+`crew.yaml` (see `crew.example.yaml`).
+
+- **Project sync.** `crew awp sync` mirrors the crew's projects (plus
+  Console-assigned workspaces) into AWP projects, matched by name; the
+  mapping is stored in `.crew/awp.json`.
+- **Push.** `crew awp push --workspace <id> [keys…]` creates a governed AWP
+  work item per Windshift item, correlated via `sourceSystemId`
+  (`windshift:<workspace>/<key>`). Already-pushed items are never pushed twice.
+- **Pull.** `crew awp pull --workspace <id> [--comment]` reads the AWP work
+  item and orchestration run state. AWP has no push channel, so this is the
+  relay: with `--comment`, changed states are posted as `[crew:awp]` comments
+  on the Windshift items.
+- **Orchestrate.** `crew awp orchestrate --workspace <id> <key>` runs the
+  pushed item's plan through AWP's orchestrator synchronously (blocks until
+  the run finishes or waits at an approval gate).
+
+The Console exposes the same under `GET /api/awp/status`,
+`GET /api/awp/projects` and `POST /api/awp/{sync,push,pull,orchestrate}`.
+`crew doctor` checks AWP connectivity when the integration is enabled.
+
+Identity is carried in the `X-Actor-Id`/`X-Tenant-Id` headers, which AWP only
+accepts where its `Auth:DevHeaders` option is on (local development);
+production AWP uses Entra JWT, which this connector does not implement.
+
 ## Discussion and design record
 
 Agents discuss in Windshift item comments, never only in Crew. They use
@@ -198,6 +228,7 @@ crew/
   internal/ai/         per-role AI resolution on Windshift's internal/llm
   internal/knowledge/  writes a knowledge pack to Windshift pages over MCP
   internal/mcpclient/  go-sdk MCP client (the only runtime path to Windshift data)
+  internal/awp/        AgenticWorkPlatform connector: project sync + work item relay
   internal/doctor/     environment checks
   internal/console/    HTTP server for the console SPA + Crew API
   internal/skills/     SKILL.md catalog (built-in + team dirs)
