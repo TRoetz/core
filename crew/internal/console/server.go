@@ -97,6 +97,7 @@ func (s *Server) Handler() http.Handler {
 	s.negotiateRoutes(mux)
 	s.projectRoutes(mux)
 	s.awpRoutes(mux)
+	s.planningRoutes(mux)
 	s.harnessRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
