@@ -12,16 +12,20 @@ import (
 	"windshift/crew/internal/awp"
 	"windshift/crew/internal/config"
 	"windshift/crew/internal/projects"
+	"windshift/crew/internal/wag"
 )
 
 // newAwpService opens the AWP mapping store next to the rooms file and
-// returns the service for cfg.
-func newAwpService(cfg *config.Config, roomsFile string) (*awp.Service, error) {
+// returns the service for cfg. prov (nil when the Workload Authorization
+// Grant is off) mints the console's Windshift access token.
+func newAwpService(cfg *config.Config, roomsFile string, prov *wag.Provider) (*awp.Service, error) {
 	store, err := awp.OpenStore(awpStatePath(roomsFile))
 	if err != nil {
 		return nil, err
 	}
-	return awp.New(*cfg, store), nil
+	svc := awp.New(*cfg, store)
+	svc.Wag = prov
+	return svc, nil
 }
 
 // awpStatePath returns the mapping store path next to the rooms file.
@@ -76,7 +80,11 @@ func newAwpCmd(load func() (config.Config, error), cfgPath *string) *cobra.Comma
 		if err != nil {
 			return nil, err
 		}
-		return newAwpService(&cfg, defaultRoomsFile(*cfgPath))
+		prov, perr := wagForCommand(&cfg, config.StateDir(*cfgPath))
+		if perr != nil {
+			return nil, perr
+		}
+		return newAwpService(&cfg, defaultRoomsFile(*cfgPath), prov)
 	}
 	withCtx := func(fn func(ctx context.Context, s *awp.Service) error) error {
 		s, err := newSvc()

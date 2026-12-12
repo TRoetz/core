@@ -11,6 +11,7 @@ import (
 
 	"windshift/crew/internal/config"
 	"windshift/crew/internal/mcpclient"
+	"windshift/crew/internal/wag"
 )
 
 // WindshiftItem is a Windshift work item Crew can push to AWP.
@@ -39,6 +40,10 @@ type Service struct {
 	// CrewProjects lists the crew's projects (crew.yaml plus Console
 	// assignments). Nil uses the crew.yaml projects only.
 	CrewProjects func(ctx context.Context) ([]CrewProject, error)
+	// Wag mints the console's Windshift access token when the Workload
+	// Authorization Grant is enabled (WAG-CONTRACT.md §5); nil uses the
+	// shared env token as before.
+	Wag *wag.Provider
 }
 
 // New builds a Service for cfg with the given mapping store.
@@ -62,9 +67,17 @@ func (s *Service) dialAWP(ctx context.Context) (*mcpclient.Client, error) {
 	return Dial(ctx, a.MCPURL(), a.Actor(), a.Tenant())
 }
 
-// windshiftConn dials Windshift with the shared console token, for reading
-// items and posting relay comments.
+// windshiftConn dials Windshift for reading items and posting relay
+// comments: with the Workload Authorization Grant on, the console's own WAG
+// access token (fail closed); otherwise the shared console env token.
 func (s *Service) windshiftConn(ctx context.Context) (*mcpclient.Client, error) {
+	if s.Wag != nil {
+		token, err := s.Wag.Token(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		return mcpclient.Dial(ctx, s.Cfg.Windshift.MCPURL(), token)
+	}
 	token := os.Getenv(s.Cfg.Windshift.TokenEnv)
 	if token == "" {
 		return nil, fmt.Errorf("%s is not set", s.Cfg.Windshift.TokenEnv)

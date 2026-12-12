@@ -5,8 +5,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,6 +24,16 @@ type Windshift struct {
 	APIPath  string `yaml:"api_path"`
 	MCPPath  string `yaml:"mcp_path"`
 	TokenEnv string `yaml:"token_env"`
+	Wag      Wag    `yaml:"wag"`
+}
+
+// Wag configures the Workload Authorization Grant (WAG-CONTRACT.md §5):
+// when Enabled, every agent role authenticates with a Windshift-minted,
+// least-privilege access token signed by crew's WiP key instead of the env
+// tokens. The CREW_WAG_ENABLED environment variable overrides it (1 on,
+// 0 off).
+type Wag struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // APIURL returns the REST base URL, e.g. https://ws.example.com/api.
@@ -29,6 +41,23 @@ func (w Windshift) APIURL() string { return strings.TrimRight(w.URL, "/") + w.AP
 
 // MCPURL returns the MCP endpoint, e.g. https://ws.example.com/mcp.
 func (w Windshift) MCPURL() string { return strings.TrimRight(w.URL, "/") + w.MCPPath }
+
+// WagIssuer returns the WiP issuer identifier for this console:
+// http://localhost:<console port>/wip (WAG-CONTRACT.md §2).
+func (c Config) WagIssuer() (string, error) {
+	_, port, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return "", fmt.Errorf("listen address %q: %w", c.Listen, err)
+	}
+	return "http://localhost:" + port + "/wip", nil
+}
+
+// StateDir returns crew's state directory: .crew next to crew.yaml, where
+// the negotiation rooms, member overrides, agent state and the WAG signing
+// key live.
+func StateDir(cfgPath string) string {
+	return filepath.Join(filepath.Dir(cfgPath), ".crew")
+}
 
 // Project binds a Windshift workspace to a repository.
 type Project struct {
@@ -219,6 +248,7 @@ func Load(path string) (Config, error) {
 	cfg := Default()
 	raw, err := os.ReadFile(path) //nolint:gosec // operator-supplied config path
 	if errors.Is(err, os.ErrNotExist) {
+		cfg.applyWagEnv()
 		verr := cfg.Validate()
 		return cfg, verr
 	}
@@ -228,8 +258,21 @@ func Load(path string) (Config, error) {
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
+	cfg.applyWagEnv()
 	verr := cfg.Validate()
 	return cfg, verr
+}
+
+// applyWagEnv applies the CREW_WAG_ENABLED override on top of the YAML: 1
+// enables the Workload Authorization Grant, 0 disables it; any other value
+// leaves the configuration as written.
+func (c *Config) applyWagEnv() {
+	switch os.Getenv("CREW_WAG_ENABLED") {
+	case "1":
+		c.Windshift.Wag.Enabled = true
+	case "0":
+		c.Windshift.Wag.Enabled = false
+	}
 }
 
 // Validate checks the configuration for obvious mistakes.

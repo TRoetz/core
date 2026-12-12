@@ -28,6 +28,7 @@ import (
 	"windshift/crew/internal/doctor"
 	"windshift/crew/internal/knowledge"
 	"windshift/crew/internal/mcpclient"
+	"windshift/crew/internal/wag"
 	"windshift/crew/pack"
 	"windshift/crew/roles"
 	"windshift/crew/web"
@@ -100,7 +101,15 @@ func newRootCmd() *cobra.Command {
 			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 2*time.Minute)
 			defer cancel()
-			checks := (&doctor.Doctor{}).Run(ctx, &cfg)
+			d := &doctor.Doctor{}
+			if prov, perr := wagForCommand(&cfg, config.StateDir(cfgPath)); perr != nil {
+				return perr
+			} else if prov != nil {
+				d.WindshiftToken = func(ctx context.Context, role string) (string, error) {
+					return prov.Token(ctx, role)
+				}
+			}
+			checks := d.Run(ctx, &cfg)
 			if err := printChecks(cmd.OutOrStdout(), checks, doctorJSON); err != nil {
 				return err
 			}
@@ -129,19 +138,35 @@ func newRootCmd() *cobra.Command {
 			if listen != "" {
 				cfg.Listen = listen
 			}
-			resolver := &ai.Resolver{Config: &cfg}
 			if roomsFile == "" {
 				roomsFile = defaultRoomsFile(cfgPath)
 			}
-			neg, err := newNegotiate(&cfg, team, resolver, roomsFile)
+			// The WiP signing key exists from the first startup on, flag or
+			// no flag: provisioning registers its public JWK while the Workload
+			// Authorization Grant is off (WAG-CONTRACT.md §2).
+			ks, err := wag.EnsureKey(filepath.Dir(roomsFile))
 			if err != nil {
 				return err
 			}
-			proj, err := newProjects(&cfg, team, neg, roomsFile)
+			prov, err := wagProvider(&cfg, team, ks)
 			if err != nil {
 				return err
 			}
-			awpSvc, err := newAwpService(&cfg, roomsFile)
+			resolver := &ai.Resolver{Config: &cfg}
+			if prov != nil {
+				resolver.WindshiftToken = func(ctx context.Context, role string) (string, error) {
+					return prov.Token(ctx, role)
+				}
+			}
+			neg, err := newNegotiate(&cfg, team, resolver, roomsFile, prov)
+			if err != nil {
+				return err
+			}
+			proj, err := newProjects(&cfg, team, neg, roomsFile, prov)
+			if err != nil {
+				return err
+			}
+			awpSvc, err := newAwpService(&cfg, roomsFile, prov)
 			if err != nil {
 				return err
 			}
@@ -159,7 +184,7 @@ func newRootCmd() *cobra.Command {
 					}
 				}()
 			}
-			agents, err := newAgentHarness(&cfg, team, filepath.Dir(roomsFile))
+			agents, err := newAgentHarness(&cfg, team, filepath.Dir(roomsFile), prov)
 			if err != nil {
 				return err
 			}
@@ -198,15 +223,55 @@ func newRootCmd() *cobra.Command {
 	serveCmd.Flags().StringVar(&listen, "listen", "", "listen address (overrides crew.yaml)")
 	serveCmd.Flags().StringVar(&roomsFile, "rooms-file", "", "negotiation rooms file (default: .crew/rooms.json next to crew.yaml)")
 	root.AddCommand(serveCmd)
-	root.AddCommand(newAICmd(load))
-	root.AddCommand(newPackCmd(load))
+	root.AddCommand(newAICmd(load, &cfgPath))
+	root.AddCommand(newPackCmd(load, &cfgPath))
 	root.AddCommand(newAgentCmd(load, &cfgPath))
 	root.AddCommand(newAwpCmd(load, &cfgPath))
 
 	return root
 }
 
-func newPackCmd(load func() (config.Config, error)) *cobra.Command {
+// wagProvider builds the Workload Authorization Grant token provider when
+// windshift.wag.enabled is on (WAG-CONTRACT.md §5); nil otherwise. The
+// console's own workload identity is the first enabled role: crew roles all
+// map to the same least-privilege policy, and the console has no role of its
+// own.
+func wagProvider(cfg *config.Config, team []roles.Profile, ks *wag.KeyStore) (*wag.Provider, error) {
+	if !cfg.Windshift.Wag.Enabled {
+		return nil, nil
+	}
+	iss, err := cfg.WagIssuer()
+	if err != nil {
+		return nil, err
+	}
+	if len(team) == 0 {
+		return nil, errors.New("windshift.wag.enabled requires at least one enabled role")
+	}
+	names := make(map[string]string, len(team))
+	for i := range team {
+		names[team[i].Key] = team[i].Name
+	}
+	return wag.NewProvider(iss, cfg.Windshift.URL, team[0].Key, names, ks), nil
+}
+
+// wagForCommand is wagProvider for one-shot commands: it ensures the signing
+// key on demand; with the grant off it does nothing and returns nil.
+func wagForCommand(cfg *config.Config, stateDir string) (*wag.Provider, error) {
+	if !cfg.Windshift.Wag.Enabled {
+		return nil, nil
+	}
+	ks, err := wag.EnsureKey(stateDir)
+	if err != nil {
+		return nil, err
+	}
+	team, err := cfg.Team()
+	if err != nil {
+		return nil, err
+	}
+	return wagProvider(cfg, team, ks)
+}
+
+func newPackCmd(load func() (config.Config, error), cfgPath *string) *cobra.Command {
 	var dir string
 	loadPack := func(cfg *config.Config) (*pack.Page, error) {
 		if dir == "" {
@@ -271,15 +336,26 @@ func newPackCmd(load func() (config.Config, error)) *cobra.Command {
 				}
 				workspace = cfg.Projects[0].Workspace
 			}
-			if tokenEnv == "" {
-				tokenEnv = cfg.Windshift.TokenEnv
-			}
-			token := os.Getenv(tokenEnv)
-			if token == "" {
-				return fmt.Errorf("%s is not set (needs a Windshift token that can create pages in the workspace)", tokenEnv)
-			}
 			ctx, cancel := context.WithTimeout(cmd.Context(), 10*time.Minute)
 			defer cancel()
+			token := ""
+			prov, perr := wagForCommand(&cfg, config.StateDir(*cfgPath))
+			if perr != nil {
+				return perr
+			}
+			if prov != nil {
+				if token, err = prov.Token(ctx, ""); err != nil {
+					return err
+				}
+			} else {
+				if tokenEnv == "" {
+					tokenEnv = cfg.Windshift.TokenEnv
+				}
+				token = os.Getenv(tokenEnv)
+				if token == "" {
+					return fmt.Errorf("%s is not set (needs a Windshift token that can create pages in the workspace)", tokenEnv)
+				}
+			}
 			client, err := mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), token)
 			if err != nil {
 				return err
@@ -317,7 +393,7 @@ func newPackCmd(load func() (config.Config, error)) *cobra.Command {
 	return cmd
 }
 
-func newAICmd(load func() (config.Config, error)) *cobra.Command {
+func newAICmd(load func() (config.Config, error), cfgPath *string) *cobra.Command {
 	var asJSON, test bool
 	var only string
 	cmd := &cobra.Command{
@@ -350,6 +426,13 @@ func newAICmd(load func() (config.Config, error)) *cobra.Command {
 			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Minute)
 			defer cancel()
 			r := &ai.Resolver{Config: &cfg}
+			if prov, perr := wagForCommand(&cfg, config.StateDir(*cfgPath)); perr != nil {
+				return perr
+			} else if prov != nil {
+				r.WindshiftToken = func(ctx context.Context, role string) (string, error) {
+					return prov.Token(ctx, role)
+				}
+			}
 			ov := r.Overview(ctx, team)
 			results := map[string]string{}
 			if test {

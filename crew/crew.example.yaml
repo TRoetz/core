@@ -7,6 +7,13 @@ windshift:
   api_path: /api
   mcp_path: /mcp
   token_env: CREW_WINDSHIFT_TOKEN # shared token used by `crew doctor` for connectivity checks
+  # Workload Authorization Grant (WAG-CONTRACT.md): when enabled, each agent
+  # role authenticates against Windshift with a least-privilege access token
+  # minted from a short-lived WAG assertion signed by crew's WiP key
+  # (<state dir>/wag-signing-key.pem) instead of the env tokens above. Env
+  # override: CREW_WAG_ENABLED=1.
+  wag:
+    enabled: false
 
 # AgenticWorkPlatform integration (optional). AWP is a governed agent platform
 # (projects, work items, orchestration runs, approvals) exposing MCP at

@@ -34,7 +34,7 @@ type Service struct {
 	Team         []roles.Profile
 	WindshiftURL string
 	Dial         func(ctx context.Context) (Conn, error)
-	Token        func() string
+	Token        func(ctx context.Context) (string, error)
 	HTTP         *http.Client
 	// Rooms returns the negotiation rooms (may be nil).
 	Rooms func() []negotiate.Room
@@ -322,7 +322,12 @@ func (s *Service) agentRuns(ctx context.Context, workspaceID int) WindshiftAgent
 		out.Error = err.Error()
 		return out
 	}
-	req.Header.Set("Authorization", "Bearer "+s.Token())
+	token, terr := s.Token(ctx)
+	if terr != nil {
+		out.Error = terr.Error()
+		return out
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	client := s.HTTP
 	if client == nil {
 		client = http.DefaultClient

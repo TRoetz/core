@@ -51,6 +51,10 @@ type Doctor struct {
 	// DialAWP connects to an AgenticWorkPlatform MCP endpoint (identity via
 	// X-Actor-Id/X-Tenant-Id headers).
 	DialAWP func(ctx context.Context, endpoint, actor, tenant string) (ToolLister, error)
+	// WindshiftToken returns the bearer for Windshift checks for a role key
+	// ("" = the console's identity) when the Workload Authorization Grant is
+	// enabled (WAG-CONTRACT.md §5); nil reads the env tokens.
+	WindshiftToken func(ctx context.Context, role string) (string, error)
 }
 
 func (d *Doctor) defaults() {
@@ -101,7 +105,19 @@ func (d *Doctor) Run(ctx context.Context, cfg *config.Config) []Check {
 		return tools, err
 	}
 
-	if token := d.Getenv(cfg.Windshift.TokenEnv); token == "" {
+	if d.WindshiftToken != nil {
+		token, err := d.WindshiftToken(ctx, "")
+		switch {
+		case err != nil:
+			checks = append(checks, Check{"mcp", Fail, err.Error()})
+		default:
+			if tools, terr := listTools(token); terr != nil {
+				checks = append(checks, Check{"mcp", Fail, terr.Error()})
+			} else {
+				checks = append(checks, Check{"mcp", OK, fmt.Sprintf("%d tools available at %s", len(tools), cfg.Windshift.MCPURL())})
+			}
+		}
+	} else if token := d.Getenv(cfg.Windshift.TokenEnv); token == "" {
 		checks = append(checks, Check{"mcp", Warn, fmt.Sprintf("%s is not set; skipping shared MCP check", cfg.Windshift.TokenEnv)})
 	} else if tools, err := listTools(token); err != nil {
 		checks = append(checks, Check{"mcp", Fail, err.Error()})
@@ -112,7 +128,7 @@ func (d *Doctor) Run(ctx context.Context, cfg *config.Config) []Check {
 	checks = append(checks, d.checkAWP(ctx, cfg))
 
 	for i := range team {
-		checks = append(checks, d.checkRole(&team[i], listTools))
+		checks = append(checks, d.checkRole(ctx, &team[i], listTools))
 	}
 	return append(checks, d.checkAI(ctx, cfg, team)...)
 }
@@ -145,7 +161,7 @@ func (d *Doctor) checkAI(ctx context.Context, cfg *config.Config, team []roles.P
 	}
 	r := d.AI
 	if r == nil {
-		r = &ai.Resolver{Config: cfg, Getenv: d.Getenv, HTTPClient: d.HTTPClient}
+		r = &ai.Resolver{Config: cfg, Getenv: d.Getenv, HTTPClient: d.HTTPClient, WindshiftToken: d.WindshiftToken}
 	}
 	bindings := r.Resolve(ctx, team)
 	checks := make([]Check, 0, len(bindings))
@@ -189,9 +205,16 @@ func (d *Doctor) checkVersion(ctx context.Context, cfg *config.Config) Check {
 	return Check{"windshift", OK, fmt.Sprintf("Windshift %s (%s) at %s", v.Version, v.Commit, cfg.Windshift.URL)}
 }
 
-func (d *Doctor) checkRole(p *roles.Profile, listTools func(string) ([]mcpclient.Tool, error)) Check {
+func (d *Doctor) checkRole(ctx context.Context, p *roles.Profile, listTools func(string) ([]mcpclient.Tool, error)) Check {
 	name := "role:" + p.Key
 	token := d.Getenv(p.TokenEnv)
+	if d.WindshiftToken != nil {
+		t, err := d.WindshiftToken(ctx, p.Key)
+		if err != nil {
+			return Check{name, Fail, err.Error()}
+		}
+		token = t
+	}
 	if token == "" {
 		return Check{name, Warn, fmt.Sprintf("%s is not set (bot user %s)", p.TokenEnv, p.BotUser)}
 	}

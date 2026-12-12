@@ -5219,6 +5219,30 @@ var Catalog = []Migration{
 			CREATE INDEX IF NOT EXISTS idx_p3m_brief_page ON p3m_brief_sections(page_id);
 		`,
 	},
+	{
+		Version:       "20261212_wag_workload_identities",
+		Name:          "WAG: JIT workload identity mapping (iss, sub -> agent user)",
+		CheckSQLite:   sqliteTableCheck("workload_identities"),
+		CheckPostgres: pgTableCheck("workload_identities"),
+		SQLite: `
+			CREATE TABLE IF NOT EXISTS workload_identities (
+				iss TEXT NOT NULL,
+				sub TEXT NOT NULL,
+				user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+				created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+				UNIQUE (iss, sub)
+			);
+		`,
+		Postgres: `
+			CREATE TABLE IF NOT EXISTS workload_identities (
+				iss TEXT NOT NULL,
+				sub TEXT NOT NULL,
+				user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+				created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+				UNIQUE (iss, sub)
+			);
+		`,
+	},
 }
 
 // checkP3MDecisionARBSQLite reports whether the P3M decision/ARB migration's

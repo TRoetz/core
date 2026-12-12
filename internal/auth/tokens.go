@@ -178,7 +178,8 @@ func (tm *TokenManager) ValidateToken(token string) (*models.User, *models.APITo
 		SELECT t.id, t.user_id, t.name, t.token_hash, t.token_prefix, t.permissions,
 		       t.is_temporary, t.oauth_client_id, t.oauth_resource,
 		       t.expires_at, t.last_used_at, t.created_at, t.updated_at,
-		       u.id, u.email, u.username, u.first_name, u.last_name, u.is_active
+		       u.id, u.email, u.username, u.first_name, u.last_name, u.is_active,
+		       COALESCE(u.is_agent, FALSE)
 		FROM api_tokens t
 		JOIN users u ON t.user_id = u.id
 		WHERE t.token_prefix = ?
@@ -194,6 +195,7 @@ func (tm *TokenManager) ValidateToken(token string) (*models.User, *models.APITo
 		var user models.User
 		var expiresAt, lastUsedAt sql.NullTime
 		var oauthClientID, oauthResource sql.NullString
+		var isAgent bool
 
 		err := rows.Scan(
 			&apiToken.ID, &apiToken.UserID, &apiToken.Name, &apiToken.Token,
@@ -201,7 +203,7 @@ func (tm *TokenManager) ValidateToken(token string) (*models.User, *models.APITo
 			&oauthClientID, &oauthResource,
 			&expiresAt, &lastUsedAt, &apiToken.CreatedAt, &apiToken.UpdatedAt,
 			&user.ID, &user.Email, &user.Username, &user.FirstName,
-			&user.LastName, &user.IsActive,
+			&user.LastName, &user.IsActive, &isAgent,
 		)
 		if err != nil {
 			// A scan failure usually means a driver/schema issue rather than a
@@ -226,6 +228,7 @@ func (tm *TokenManager) ValidateToken(token string) (*models.User, *models.APITo
 			apiToken.LastUsedAt = &lastUsedAt.Time
 		}
 
+		user.IsAgent = isAgent
 		if !user.IsActive {
 			return nil, nil, fmt.Errorf("user account is disabled")
 		}

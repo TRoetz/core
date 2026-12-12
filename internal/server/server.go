@@ -1666,7 +1666,7 @@ func (s *Server) initialize() error {
 		tokenManager,
 		apiTokenHandler,
 		permService,
-		handlers.OAuthServerConfig{IssuerURL: baseURL, MCPEnabled: cfg.MCPEnabled},
+		handlers.OAuthServerConfig{IssuerURL: baseURL, MCPEnabled: cfg.MCPEnabled, WagEnabled: cfg.WagEnabled, WagRegistrationsPath: cfg.WagRegistrationsPath},
 	)
 
 	// Build route dependencies

@@ -43,30 +43,51 @@ func (h *OAuthHandler) MCPDiscoveryEnabled() bool {
 
 // ProtectedResourceMetadata implements RFC 9728 discovery for /mcp.
 func (h *OAuthHandler) ProtectedResourceMetadata(w http.ResponseWriter, _ *http.Request) {
-	writeOAuthMetadata(w, map[string]any{
+	body := map[string]any{
 		"resource":                 h.mcpResourceURI,
 		"resource_name":            "Windshift MCP",
 		"authorization_servers":    []string{h.issuerURL},
 		"scopes_supported":         nonAdminOAuthScopes(),
 		"bearer_methods_supported": []string{"header"},
-	})
+	}
+	h.addWagMetadata(body)
+	writeOAuthMetadata(w, body)
+}
+
+// addWagMetadata advertises the Workload Authorization Grant while the flag
+// is on: the jwt-bearer grant type and the WAG grant profile. While the flag
+// is off nothing is added and the metadata is unchanged.
+func (h *OAuthHandler) addWagMetadata(body map[string]any) {
+	if h.wag == nil {
+		return
+	}
+	if _, ok := body["grant_types_supported"]; !ok {
+		body["grant_types_supported"] = []string{wagGrantTypeJWTBearer}
+	}
+	body["authorization_grant_profiles_supported"] = []string{wagGrantProfile}
 }
 
 // AuthorizationServerMetadata implements RFC 8414 discovery for Windshift's
 // authorization-code server.
 func (h *OAuthHandler) AuthorizationServerMetadata(w http.ResponseWriter, _ *http.Request) {
-	writeOAuthMetadata(w, map[string]any{
+	grantTypes := []string{"authorization_code", "refresh_token"}
+	if h.wag != nil {
+		grantTypes = append(grantTypes, wagGrantTypeJWTBearer)
+	}
+	body := map[string]any{
 		"issuer":                                         h.issuerURL,
 		"authorization_endpoint":                         h.issuerURL + "/oauth/authorize",
 		"token_endpoint":                                 h.issuerURL + "/api/oauth/token",
 		"registration_endpoint":                          h.issuerURL + "/api/oauth/register",
 		"scopes_supported":                               nonAdminOAuthScopes(),
 		"response_types_supported":                       []string{"code"},
-		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                          grantTypes,
 		"token_endpoint_auth_methods_supported":          []string{"none", "client_secret_post"},
 		"code_challenge_methods_supported":               []string{"S256"},
 		"authorization_response_iss_parameter_supported": false,
-	})
+	}
+	h.addWagMetadata(body)
+	writeOAuthMetadata(w, body)
 }
 
 type dynamicClientRegistrationRequest struct {

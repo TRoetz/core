@@ -19,6 +19,7 @@ import (
 	"windshift/crew/internal/skills"
 	"windshift/crew/internal/terminals"
 	"windshift/crew/roles"
+	"windshift/crew/internal/wag"
 	"windshift/internal/llm"
 )
 
@@ -30,17 +31,24 @@ func defaultRoomsFile(cfgPath string) string {
 }
 
 // newNegotiate builds the negotiation service. Role comments use the role's
-// own token when set (CREW_TOKEN_<ROLE>), otherwise the console token.
-func newNegotiate(cfg *config.Config, team []roles.Profile, resolver *ai.Resolver, roomsFile string) (*negotiate.Service, error) {
+// own token when set (CREW_TOKEN_<ROLE>), otherwise the console token. With
+// the Workload Authorization Grant on (WAG-CONTRACT.md §5), every token is
+// a WAG-minted access token for the role's workload identity (the console
+// identity for role "") and token-endpoint errors fail closed.
+func newNegotiate(cfg *config.Config, team []roles.Profile, resolver *ai.Resolver, roomsFile string, prov *wag.Provider) (*negotiate.Service, error) {
 	store, err := negotiate.OpenStore(roomsFile)
 	if err != nil {
 		return nil, err
 	}
-	mainToken := os.Getenv(cfg.Windshift.TokenEnv)
-	tokens := map[string]string{}
-	for i := range team {
-		if t := os.Getenv(team[i].TokenEnv); team[i].TokenEnv != "" && t != "" {
-			tokens[team[i].Key] = t
+	var tokens map[string]string
+	mainToken := ""
+	if prov == nil {
+		tokens = map[string]string{}
+		mainToken = os.Getenv(cfg.Windshift.TokenEnv)
+		for i := range team {
+			if t := os.Getenv(team[i].TokenEnv); team[i].TokenEnv != "" && t != "" {
+				tokens[team[i].Key] = t
+			}
 		}
 	}
 	return &negotiate.Service{
@@ -49,11 +57,14 @@ func newNegotiate(cfg *config.Config, team []roles.Profile, resolver *ai.Resolve
 		Dial: func(ctx context.Context, token string) (negotiate.Conn, error) {
 			return mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), token)
 		},
-		Token: func(role string) string {
-			if t := tokens[role]; t != "" {
-				return t
+		Token: func(ctx context.Context, role string) (string, error) {
+			if prov != nil {
+				return prov.Token(ctx, role)
 			}
-			return mainToken
+			if t := tokens[role]; t != "" {
+				return t, nil
+			}
+			return mainToken, nil
 		},
 		Complete: func(ctx context.Context, p *roles.Profile, msgs []llm.Message) (string, error) {
 			return complete(ctx, resolver, p, msgs)
@@ -66,7 +77,7 @@ func complete(ctx context.Context, resolver *ai.Resolver, p *roles.Profile, msgs
 	if len(bindings) == 0 {
 		return "", errors.New("no AI binding for " + p.Key)
 	}
-	client, err := resolver.Client(&bindings[0])
+	client, err := resolver.Client(ctx, &bindings[0])
 	if err != nil {
 		return "", err
 	}
@@ -83,24 +94,36 @@ func complete(ctx context.Context, resolver *ai.Resolver, p *roles.Profile, msgs
 
 // newProjects builds the per-workspace view. Workspaces assigned to the
 // crew in the Console are kept in projects.json next to the rooms file.
-func newProjects(cfg *config.Config, team []roles.Profile, n *negotiate.Service, roomsFile string) (*projects.Service, error) {
+func newProjects(cfg *config.Config, team []roles.Profile, n *negotiate.Service, roomsFile string, prov *wag.Provider) (*projects.Service, error) {
 	assigned, err := projects.OpenStore(filepath.Join(filepath.Dir(roomsFile), "projects.json"))
 	if err != nil {
 		return nil, err
 	}
-	token := os.Getenv(cfg.Windshift.TokenEnv)
-	return &projects.Service{
+	svc := &projects.Service{
 		Projects:     cfg.Projects,
 		Team:         team,
 		WindshiftURL: cfg.Windshift.URL,
-		Token:        func() string { return token },
 		HTTP:         &http.Client{Timeout: 30 * time.Second},
-		Dial: func(ctx context.Context) (projects.Conn, error) {
+		Rooms:        func() []negotiate.Room { return n.Store.List() },
+		Assigned:     assigned,
+	}
+	if prov != nil {
+		svc.Token = func(ctx context.Context) (string, error) { return prov.Token(ctx, "") }
+		svc.Dial = func(ctx context.Context) (projects.Conn, error) {
+			token, err := prov.Token(ctx, "")
+			if err != nil {
+				return nil, err
+			}
 			return mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), token)
-		},
-		Rooms:    func() []negotiate.Room { return n.Store.List() },
-		Assigned: assigned,
-	}, nil
+		}
+		return svc, nil
+	}
+	token := os.Getenv(cfg.Windshift.TokenEnv)
+	svc.Token = func(context.Context) (string, error) { return token, nil }
+	svc.Dial = func(ctx context.Context) (projects.Conn, error) {
+		return mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), token)
+	}
+	return svc, nil
 }
 
 // agentHarness bundles what crew members need to run in terminals.
@@ -114,8 +137,9 @@ type agentHarness struct {
 // and Console member overrides (.crew/members.json), and prepares the
 // terminal manager. Agents work under .crew/agents next to crew.yaml, in a
 // project path or in a governance work root. Each member reaches Windshift
-// through host tools that Crew proxies with the member's own token.
-func newAgentHarness(cfg *config.Config, team []roles.Profile, stateDir string) (*agentHarness, error) {
+// through host tools that Crew proxies with the member's own token (a WAG
+// access token when the grant is enabled).
+func newAgentHarness(cfg *config.Config, team []roles.Profile, stateDir string, prov *wag.Provider) (*agentHarness, error) {
 	cat, err := skills.Load(cfg.Skills.Dirs)
 	if err != nil {
 		return nil, err
@@ -147,6 +171,18 @@ func newAgentHarness(cfg *config.Config, team []roles.Profile, stateDir string) 
 			p, ok := res.Profile(role)
 			if !ok {
 				return nil
+			}
+			if prov != nil {
+				return &harness.Bridge{
+					Allowed: p.Tools,
+					Dial: func(ctx context.Context) (harness.MCPConn, error) {
+						token, err := prov.Token(ctx, p.Key)
+						if err != nil {
+							return nil, err
+						}
+						return mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), token)
+					},
+				}
 			}
 			token := mainToken
 			if t := os.Getenv(p.TokenEnv); p.TokenEnv != "" && t != "" {
