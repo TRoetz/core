@@ -18,6 +18,33 @@
   let info = $state('');
   let loading = $state(true);
   let syncing = $state('');
+  let autopilot = $state(null);
+  let autopilotBusy = $state(false);
+
+  async function loadAutopilot() {
+    try {
+      const a = await crewApi.awpAutopilot();
+      autopilot = a?.enabled ?? false;
+    } catch {
+      // Integration disabled or AWP unreachable: hide the card, keep the panel usable.
+      autopilot = null;
+    }
+  }
+
+  async function setAutopilot(enabled) {
+    autopilotBusy = true;
+    error = '';
+    info = '';
+    try {
+      const r = await crewApi.awpSetAutopilot(enabled);
+      autopilot = r?.enabled ?? enabled;
+      info = `Autopilot ${autopilot ? 'enabled' : 'disabled'} on AgenticWorkPlatform.`;
+    } catch (e) {
+      error = e.message;
+    } finally {
+      autopilotBusy = false;
+    }
+  }
 
   async function load() {
     loading = true;
@@ -52,6 +79,7 @@
 
   $effect(() => {
     load();
+    loadAutopilot();
   });
 </script>
 
@@ -61,6 +89,35 @@
   {/if}
   {#if info}
     <p class="text-sm text-[var(--ds-text-subtle)]" aria-live="polite">{info}</p>
+  {/if}
+
+  {#if autopilot !== null}
+    <section aria-label="Autopilot">
+      <Card padding="none">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <h2 class="text-base font-semibold">Autopilot</h2>
+            <p class="text-sm text-[var(--ds-text-subtle)]">
+              When on, AgenticWorkPlatform auto-resolves eligible approval gates under the reserved autopilot
+              identity so orchestrated runs continue without a human. Scoped agent grants still apply.
+            </p>
+          </div>
+          <div class="flex items-center gap-3">
+            <Badge variant={autopilot ? 'success' : 'neutral'} size="xs">{autopilot ? 'on' : 'off'}</Badge>
+            <label class="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={autopilot}
+                disabled={autopilotBusy}
+                onchange={(e) => setAutopilot(e.currentTarget.checked)}
+                dataTestid="crew-awp-autopilot"
+              />
+              Enable autopilot
+            </label>
+          </div>
+        </div>
+      </Card>
+    </section>
   {/if}
 
   <section aria-label="AWP projects">

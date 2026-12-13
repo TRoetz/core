@@ -19,6 +19,28 @@ func (s *Server) awpRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, info)
 	})
+	mux.HandleFunc("GET /api/awp/autopilot", func(w http.ResponseWriter, r *http.Request) {
+		enabled, err := s.Awp.Autopilot(r.Context())
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"enabled": enabled})
+	})
+	mux.HandleFunc("PUT /api/awp/autopilot", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Enabled bool `json:"enabled"`
+		}
+		if !decode(w, r, &req) {
+			return
+		}
+		enabled, err := s.Awp.SetAutopilot(r.Context(), req.Enabled)
+		if err != nil {
+			writeServiceError(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"enabled": enabled})
+	})
 	mux.HandleFunc("GET /api/awp/projects", func(w http.ResponseWriter, r *http.Request) {
 		projects, err := s.Awp.Projects(r.Context())
 		if err != nil {

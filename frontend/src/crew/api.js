@@ -85,6 +85,8 @@ export const crewApi = {
   awpAgents: () => getJSON('api/awp/agents'),
   awpSync: () => postJSON('api/awp/sync'),
   awpSyncAgents: () => postJSON('api/awp/sync-agents'),
+  awpAutopilot: () => getJSON('api/awp/autopilot'),
+  awpSetAutopilot: (enabled) => sendJSON('PUT', 'api/awp/autopilot', { enabled }),
   // Solution planning: the console proxies /api/planning/* to AWP (no
   // cross-origin call from the browser); see PLANNING-CONTRACT.md.
   planningSessions: () => getJSON('api/planning/sessions'),

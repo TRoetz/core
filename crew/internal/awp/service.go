@@ -517,3 +517,37 @@ func (s *Service) Orchestrate(ctx context.Context, workspaceID int, itemKey stri
 	}
 	return OrchestrateResult{ItemKey: itemKey, AWPWorkItemID: link.AWPWorkItemID, State: wi.State, RunState: runState}, nil
 }
+
+// Autopilot reports whether the platform's autopilot grant is enabled: when
+// on, AWP auto-resolves eligible approval gates so runs continue unattended.
+func (s *Service) Autopilot(ctx context.Context) (bool, error) {
+	c, err := s.dialAWP(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = c.Close() }()
+	var out struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.Call(ctx, "get_autopilot", nil, &out); err != nil {
+		return false, err
+	}
+	return out.Enabled, nil
+}
+
+// SetAutopilot turns the platform's autopilot grant on or off and returns the
+// new state.
+func (s *Service) SetAutopilot(ctx context.Context, enabled bool) (bool, error) {
+	c, err := s.dialAWP(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = c.Close() }()
+	var out struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.Call(ctx, "set_autopilot", map[string]any{"enabled": enabled}, &out); err != nil {
+		return false, err
+	}
+	return out.Enabled, nil
+}
