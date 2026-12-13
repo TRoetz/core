@@ -16,10 +16,11 @@ import (
 
 // WindshiftItem is a Windshift work item Crew can push to AWP.
 type WindshiftItem struct {
-	ID     int    `json:"id"`
-	Key    string `json:"key"`
-	Title  string `json:"title"`
-	Status string `json:"status,omitempty"`
+	ID          int    `json:"id"`
+	Key         string `json:"key"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Status      string `json:"status,omitempty"`
 }
 
 // CrewProject is one project the crew works on.
@@ -297,11 +298,12 @@ func (s *Service) pushItem(ctx context.Context, c *mcpclient.Client, tenant stri
 	source := fmt.Sprintf("windshift:%d/%s", workspaceID, it.Key)
 	objective := fmt.Sprintf("%s\n\nWindshift item: %s", it.Title, s.itemURL(workspaceID, it))
 	created, err := CreateWorkItem(ctx, c, CreateWorkItemArgs{
-		Tenant:         tenant,
-		Title:          it.Title,
-		Objective:      objective,
-		ProjectID:      projectID,
-		SourceSystemID: source,
+		Tenant:          tenant,
+		Title:           it.Title,
+		Objective:       objective,
+		ExpectedOutcome: expectedOutcome(it),
+		ProjectID:       projectID,
+		SourceSystemID:  source,
 	})
 	if err != nil {
 		res.Status, res.Error = "error", err.Error()
@@ -314,6 +316,15 @@ func (s *Service) pushItem(ctx context.Context, c *mcpclient.Client, tenant stri
 		res.Error = err.Error()
 	}
 	return res
+}
+
+// expectedOutcome is the governance-facing expected result of a pushed item:
+// the Windshift item's description when it carries one, otherwise its title.
+func expectedOutcome(it WindshiftItem) string {
+	if strings.TrimSpace(it.Description) != "" {
+		return it.Description
+	}
+	return it.Title
 }
 
 func (s *Service) windshiftItems(ctx context.Context, c *mcpclient.Client, workspaceID int) ([]WindshiftItem, error) {

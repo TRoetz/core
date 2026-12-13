@@ -108,7 +108,7 @@ type WorkItem struct {
 	ID            string `json:"id"`
 	Title         string `json:"title"`
 	State         string `json:"state"`
-	Version       string `json:"version"`
+	Version       int64 `json:"version"`
 	CorrelationID string `json:"correlationId"`
 }
 
@@ -116,11 +116,12 @@ type WorkItem struct {
 // SourceSystemID carries the Windshift correlation, e.g.
 // "windshift:7/WS-12" — AWP's designated hook for external systems.
 type CreateWorkItemArgs struct {
-	Tenant         string
-	Title          string
-	Objective      string
-	ProjectID      string
-	SourceSystemID string
+	Tenant          string
+	Title           string
+	Objective       string
+	ExpectedOutcome string
+	ProjectID       string
+	SourceSystemID  string
 }
 
 // CreateWorkItem creates a governed work item in AWP.
@@ -130,6 +131,9 @@ func CreateWorkItem(ctx context.Context, c *mcpclient.Client, a CreateWorkItemAr
 		"title":          a.Title,
 		"objective":      a.Objective,
 		"sourceSystemId": a.SourceSystemID,
+	}
+	if a.ExpectedOutcome != "" {
+		args["expectedOutcome"] = a.ExpectedOutcome
 	}
 	if a.ProjectID != "" {
 		args["projectId"] = a.ProjectID
