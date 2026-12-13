@@ -14,11 +14,11 @@
   import { crewApi } from './api.js';
 
   const STAGES = [
-    { stage: 1, name: 'Problem & success criteria' },
-    { stage: 2, name: 'Constraints & tech boundaries' },
-    { stage: 3, name: 'Core flows & edge cases' },
-    { stage: 4, name: 'Architecture & build plan' },
-    { stage: 5, name: 'Gherkin synthesis' },
+    { stage: 1, name: 'Problem & success criteria', desc: 'who uses the system, the job it does, and the measurable outcome that defines a win' },
+    { stage: 2, name: 'Constraints & tech boundaries', desc: 'non-negotiables: platforms, hosting, compliance, budgets, timelines, team skills' },
+    { stage: 3, name: 'Core flows & edge cases', desc: 'happy paths first, then failure modes, concurrency, data volumes and security boundaries' },
+    { stage: 4, name: 'Architecture & build plan', desc: 'options, trade-offs and a phased build plan for the stack' },
+    { stage: 5, name: 'Gherkin synthesis', desc: 'accepted items synthesized into a verified Gherkin .feature contract' },
   ];
   const DETAILS = [
     { value: 'sketch', label: 'Sketch — fewest questions, summary synthesis' },
@@ -213,6 +213,33 @@
         {/each}
       </ol>
 
+      {#if current.status === 'awaitingUser'}
+        <AlertBox
+          type="info"
+          message="Your turn — stage {current.stage} of 5 ({current.stageName}): review the proposals below; accept, revise or explain each one. The stage advances once nothing is left in proposed state."
+        />
+      {:else if current.status === 'active'}
+        <AlertBox type="info" message="The facilitator is drafting the next proposals — no action needed yet." />
+      {:else if current.status === 'complete'}
+        <AlertBox
+          type="success"
+          message="All five stages are resolved — Finalize renders the verified .feature contract and the architecture & build plan."
+        />
+      {/if}
+
+      <details class="mt-4 rounded border border-[var(--ds-border)] p-3 text-sm">
+        <summary class="cursor-pointer font-medium">How planning works</summary>
+        <ol class="mt-2 space-y-1 text-[var(--ds-text-subtle)]">
+          {#each STAGES as s (s.stage)}
+            <li><span class="font-semibold">{s.stage}.</span> {s.name} — {s.desc}</li>
+          {/each}
+        </ol>
+        <p class="mt-2 text-[var(--ds-text-subtle)]">
+          Each stage proposes items with bracketed unknowns; you accept, revise or explain them until the stage is
+          resolved, then the loop advances. Finalize unlocks only after stage 5 and renders the artifacts.
+        </p>
+      </details>
+
       {#if pendingProposal}
         <Card class="mt-6" dataTestid="crew-planning-proposal">
           <div class="space-y-3 p-4">
@@ -399,14 +426,21 @@
       <div class="mt-6 flex flex-wrap items-center gap-3">
         <Button
           onclick={finalize}
-          disabled={busy !== '' || current.status === 'finalized'}
+          disabled={busy !== '' || current.status !== 'complete'}
           loading={busy === 'finalize'}
           dataTestid="crew-planning-finalize"
         >
           {current.status === 'finalized' ? 'Finalized' : 'Finalize'}
         </Button>
         <p class="text-sm text-[var(--ds-text-subtle)]">
-          Renders the verified <code>.feature</code> contract and the architecture &amp; build plan from the accepted items.
+          {#if current.status === 'finalized'}
+            Artifacts rendered; the session is closed.
+          {:else if current.status !== 'complete'}
+            Finalize unlocks when all five stages are complete — currently stage {current.stage}
+            ({current.stageName}).
+          {:else}
+            Renders the verified <code>.feature</code> contract and the architecture &amp; build plan from the accepted items.
+          {/if}
         </p>
       </div>
       {#if (current.artifacts ?? []).length}
