@@ -229,3 +229,7 @@ blog/
 !crew/web/dist/
 crew/web/dist/*
 !crew/web/dist/.gitkeep
+
+# Harness runtime data (AI-Systems-Management-Interface test Windshift instance)
+data-aism/
+windshift-aism.db
