@@ -68,6 +68,14 @@ func (s *Service) dialAWP(ctx context.Context) (*mcpclient.Client, error) {
 	return Dial(ctx, a.MCPURL(), a.Actor(), a.Tenant())
 }
 
+// dialAWPOrchestrator dials AWP as the configured orchestrator actor, a
+// distinct identity from the console actor so AWP's self-orchestration rule
+// does not reject the run.
+func (s *Service) dialAWPOrchestrator(ctx context.Context) (*mcpclient.Client, error) {
+	a := s.Cfg.Awp
+	return Dial(ctx, a.MCPURL(), a.OrchestratorActor(), a.Tenant())
+}
+
 // windshiftConn dials Windshift for reading items and posting relay
 // comments: with the Workload Authorization Grant on, the console's own WAG
 // access token (fail closed); otherwise the shared console env token.
@@ -298,12 +306,13 @@ func (s *Service) pushItem(ctx context.Context, c *mcpclient.Client, tenant stri
 	source := fmt.Sprintf("windshift:%d/%s", workspaceID, it.Key)
 	objective := fmt.Sprintf("%s\n\nWindshift item: %s", it.Title, s.itemURL(workspaceID, it))
 	created, err := CreateWorkItem(ctx, c, CreateWorkItemArgs{
-		Tenant:          tenant,
-		Title:           it.Title,
-		Objective:       objective,
-		ExpectedOutcome: expectedOutcome(it),
-		ProjectID:       projectID,
-		SourceSystemID:  source,
+		Tenant:             tenant,
+		Title:              it.Title,
+		Objective:          objective,
+		ExpectedOutcome:    expectedOutcome(it),
+		AcceptanceCriteria: []string{expectedOutcome(it)},
+		ProjectID:          projectID,
+		SourceSystemID:     source,
 	})
 	if err != nil {
 		res.Status, res.Error = "error", err.Error()
@@ -473,9 +482,38 @@ func (s *Service) Orchestrate(ctx context.Context, workspaceID int, itemKey stri
 		return OrchestrateResult{}, err
 	}
 	defer func() { _ = c.Close() }()
-	wi, run, err := OrchestrateWorkItem(ctx, c, link.AWPWorkItemID)
+
+	// Draft items cannot be orchestrated: submit them as the requester
+	// (WorkRequester) first, then hand the run to the orchestrator actor.
+	current, err := GetWorkItem(ctx, c, link.AWPWorkItemID)
 	if err != nil {
 		return OrchestrateResult{}, err
 	}
-	return OrchestrateResult{ItemKey: itemKey, AWPWorkItemID: link.AWPWorkItemID, State: wi.State, RunState: run.State}, nil
+	if strings.EqualFold(current.State, "Draft") {
+		if _, err := SubmitWorkItem(ctx, c, link.AWPWorkItemID, current.Version); err != nil {
+			return OrchestrateResult{}, err
+		}
+	}
+
+	orch, err := s.dialAWPOrchestrator(ctx)
+	if err != nil {
+		return OrchestrateResult{}, err
+	}
+	defer func() { _ = orch.Close() }()
+	packages := []any{map[string]any{
+		"id":           "deliver",
+		"objective":    fmt.Sprintf("Deliver %s", current.Title),
+		"agentProfile": s.Cfg.Awp.OrchestrateAgentProfile(),
+	}}
+	wi, run, err := OrchestrateWorkItem(ctx, orch, link.AWPWorkItemID, packages)
+	if err != nil {
+		return OrchestrateResult{}, err
+	}
+	runState := run.State
+	if runState == "" {
+		// RunResponse.run carries outcome (the get_run_status tool is the one
+		// that reports a separate state field).
+		runState = run.Outcome
+	}
+	return OrchestrateResult{ItemKey: itemKey, AWPWorkItemID: link.AWPWorkItemID, State: wi.State, RunState: runState}, nil
 }

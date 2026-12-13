@@ -11,7 +11,9 @@ package awp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -108,7 +110,7 @@ type WorkItem struct {
 	ID            string `json:"id"`
 	Title         string `json:"title"`
 	State         string `json:"state"`
-	Version       int64 `json:"version"`
+	Version       int64  `json:"version"`
 	CorrelationID string `json:"correlationId"`
 }
 
@@ -116,12 +118,13 @@ type WorkItem struct {
 // SourceSystemID carries the Windshift correlation, e.g.
 // "windshift:7/WS-12" — AWP's designated hook for external systems.
 type CreateWorkItemArgs struct {
-	Tenant          string
-	Title           string
-	Objective       string
-	ExpectedOutcome string
-	ProjectID       string
-	SourceSystemID  string
+	Tenant             string
+	Title              string
+	Objective          string
+	ExpectedOutcome    string
+	AcceptanceCriteria []string
+	ProjectID          string
+	SourceSystemID     string
 }
 
 // CreateWorkItem creates a governed work item in AWP.
@@ -134,6 +137,9 @@ func CreateWorkItem(ctx context.Context, c *mcpclient.Client, a CreateWorkItemAr
 	}
 	if a.ExpectedOutcome != "" {
 		args["expectedOutcome"] = a.ExpectedOutcome
+	}
+	if len(a.AcceptanceCriteria) > 0 {
+		args["acceptanceCriteria"] = a.AcceptanceCriteria
 	}
 	if a.ProjectID != "" {
 		args["projectId"] = a.ProjectID
@@ -150,11 +156,57 @@ func CreateWorkItem(ctx context.Context, c *mcpclient.Client, a CreateWorkItemAr
 
 // GetWorkItem returns one work item.
 func GetWorkItem(ctx context.Context, c *mcpclient.Client, workItemID string) (WorkItem, error) {
-	var out WorkItem
-	if err := c.Call(ctx, "get_work_item", map[string]any{"workItemId": workItemID}, &out); err != nil {
+	var raw json.RawMessage
+	if err := c.Call(ctx, "get_work_item", map[string]any{"workItemId": workItemID}, &raw); err != nil {
 		return WorkItem{}, err
 	}
+	if err := checkToolEnvelope(raw); err != nil {
+		return WorkItem{}, err
+	}
+	var out WorkItem
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return WorkItem{}, fmt.Errorf("decode get_work_item result: %w", err)
+	}
 	return out, nil
+}
+
+// SubmitWorkItem submits a work item for assessment (WorkRequester). The
+// version must match the item's current rowVersion (optimistic concurrency).
+func SubmitWorkItem(ctx context.Context, c *mcpclient.Client, workItemID string, version int64) (WorkItem, error) {
+	var raw json.RawMessage
+	if err := c.Call(ctx, "submit_work_item", map[string]any{"workItemId": workItemID, "version": version}, &raw); err != nil {
+		return WorkItem{}, err
+	}
+	if err := checkToolEnvelope(raw); err != nil {
+		return WorkItem{}, err
+	}
+	var out WorkItem
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return WorkItem{}, fmt.Errorf("decode submit_work_item result: %w", err)
+	}
+	return out, nil
+}
+
+// toolEnvelope is AWP's problem-details wrapper returned by MCP tools when
+// the underlying endpoint call failed (McpResults.ExecuteAsync serializes
+// {status, body} instead of raising a tool error).
+type toolEnvelope struct {
+	Status int    `json:"status"`
+	Body   string `json:"body"`
+}
+
+// checkToolEnvelope surfaces a {status, body} problem envelope as an error;
+// MCP transports it as ordinary result text, so without this check a failed
+// endpoint call decodes into zero values and looks like success.
+func checkToolEnvelope(raw []byte) error {
+	var env toolEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return nil
+	}
+	if env.Status != 0 {
+		return fmt.Errorf("awp endpoint failed (%d): %s", env.Status, env.Body)
+	}
+	return nil
 }
 
 // RunStatus is a work item's orchestration run state (get_run_status).
@@ -177,13 +229,26 @@ func GetRunStatus(ctx context.Context, c *mcpclient.Client, workItemID string) (
 // OrchestrateWorkItem runs a work item's stored plan through AWP's
 // orchestrator synchronously. The call blocks until the run finishes or
 // waits for an approval gate.
-func OrchestrateWorkItem(ctx context.Context, c *mcpclient.Client, workItemID string) (WorkItem, RunStatus, error) {
+func OrchestrateWorkItem(ctx context.Context, c *mcpclient.Client, workItemID string, packages []any) (WorkItem, RunStatus, error) {
+	args := map[string]any{"workItemId": workItemID}
+	if len(packages) > 0 {
+		// The tool's run-request parameter is named `args` (mirrors the
+		// OrchestrationRunRequest body); top-level keys would be ignored.
+		args["args"] = map[string]any{"packages": packages}
+	}
+	var raw json.RawMessage
+	if err := c.Call(ctx, "orchestrate_work_item", args, &raw); err != nil {
+		return WorkItem{}, RunStatus{}, err
+	}
+	if err := checkToolEnvelope(raw); err != nil {
+		return WorkItem{}, RunStatus{}, err
+	}
 	var out struct {
 		WorkItem WorkItem  `json:"workItem"`
 		Run      RunStatus `json:"run"`
 	}
-	if err := c.Call(ctx, "orchestrate_work_item", map[string]any{"workItemId": workItemID}, &out); err != nil {
-		return WorkItem{}, RunStatus{}, err
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return WorkItem{}, RunStatus{}, fmt.Errorf("decode orchestrate_work_item result: %w", err)
 	}
 	return out.WorkItem, out.Run, nil
 }

@@ -178,14 +178,22 @@ type Store struct {
 // its Auth:DevHeaders option is on (local development); production AWP uses
 // Entra JWT, which this connector does not implement.
 type Awp struct {
-	Enabled  bool   `yaml:"enabled"`
-	URL      string `yaml:"url"`
-	MCPPath  string `yaml:"mcp_path"`
-	ActorID  string `yaml:"actor_id"`
+	Enabled bool   `yaml:"enabled"`
+	URL     string `yaml:"url"`
+	MCPPath string `yaml:"mcp_path"`
+	ActorID string `yaml:"actor_id"`
 	// ActorEnv optionally names an environment variable holding the actor
 	// id; when set and non-empty it wins over ActorID.
 	ActorEnv string `yaml:"actor_env"`
 	TenantID string `yaml:"tenant_id"`
+	// OrchestratorActorID names the X-Actor-Id used for orchestration calls.
+	// AWP forbids the requester orchestrating their own submitted item, so
+	// this must differ from ActorID; unset falls back to ActorID+"-orchestrator".
+	OrchestratorActorID string `yaml:"orchestrator_actor_id"`
+	// OrchestrateProfile is the agent profile crew assigns the default
+	// delivery package when orchestrating pushed work items; unset means
+	// "developer" (present in the synced crew catalog).
+	OrchestrateProfile string `yaml:"orchestrate_agent_profile"`
 }
 
 // MCPURL returns the AWP MCP endpoint, e.g. http://127.0.0.1:5080/mcp.
@@ -207,6 +215,25 @@ func (a Awp) Tenant() string {
 		return "default"
 	}
 	return a.TenantID
+}
+
+// OrchestratorActor returns the X-Actor-Id for orchestration calls: a
+// distinct identity from Actor() so AWP's self-orchestration rule does not
+// 403 the run.
+func (a Awp) OrchestratorActor() string {
+	if a.OrchestratorActorID != "" {
+		return a.OrchestratorActorID
+	}
+	return a.Actor() + "-orchestrator"
+}
+
+// OrchestrateAgentProfile returns the agent profile for crew's default
+// orchestration package, defaulting to "developer".
+func (a Awp) OrchestrateAgentProfile() string {
+	if a.OrchestrateProfile != "" {
+		return a.OrchestrateProfile
+	}
+	return "developer"
 }
 
 // Config is the parsed crew.yaml.

@@ -37,19 +37,22 @@ store:                            # Crew's own operational DB, never Windshift's
   driver: sqlite
   dsn: crew.db
 
-# Projects the crew works on. Each maps a Windshift workspace (key or numeric ID)
-# to a repository; the Console's Workspaces tab shows crew activity per project.
+# Projects the crew works on. Each maps a SOLUTION workspace - the Windshift
+# workspace whose tickets, epics and documents the agents deliver against - to a
+# repository; the Console's Workspaces tab shows crew activity per project.
+# The Windshift core workspace is not a project: it is the workspace that keeps
+# the tickets, epics and documents produced for the platform itself.
 # Without projects, the tab lists every active non-personal workspace.
 projects:
-  - key: windshift-core
-    windshift_workspace: WS
-    repo: https://github.com/TRoetz/core
+  - key: aquarium-shop
+    windshift_workspace: "80"        # numeric Windshift workspace ID
+    repo: http://192.168.10.31:3001/roetzt/AI-Systems-Management-Interface
     default_branch: main
-    path: ./checkouts/windshift-core   # local checkout agent terminals start in (optional)
+    path: ./checkouts/aquarium-shop  # local checkout agent terminals start in (optional)
     commands:
-      build: make build
-      test: go test ./...
-      lint: make lint
+      build: dotnet build AI-Systems-Management-Interface.slnx
+      test: dotnet test AI-Systems-Management-Interface.slnx
+      lint: dotnet format --verify-no-changes
 
 # AI connections. They mirror Windshift's Admin → AI → Connections: the same
 # provider types (anthropic, openai, gemini, openrouter, zai, local, ... from
