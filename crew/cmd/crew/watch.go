@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -117,29 +116,30 @@ func watchPass(ctx context.Context, proj *projects.Service, awpSvc *awp.Service)
 				keys = append(keys, it.Key)
 			}
 		}
-		if len(keys) == 0 {
-			continue
-		}
-		results, err := awpSvc.PushItems(ctx, ws, keys)
-		if err != nil {
-			slog.Warn("watch: push failed", "workspace", ws, "error", err)
-			continue
-		}
-		for _, res := range results {
-			if res.Error != "" {
-				slog.Warn("watch: push item failed", "item", res.ItemKey, "error", res.Error)
-				continue
-			}
-			slog.Info("watch: assigned item picked up", "workspace", ws, "item", res.ItemKey, "awp", res.AWPWorkItemID)
-			runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-			orch, err := awpSvc.Orchestrate(runCtx, ws, res.ItemKey)
-			cancel()
+		if len(keys) > 0 {
+			results, err := awpSvc.PushItems(ctx, ws, keys)
 			if err != nil {
-				slog.Warn("watch: orchestrate failed", "item", res.ItemKey, "error", err)
+				slog.Warn("watch: push failed", "workspace", ws, "error", err)
 				continue
 			}
-			slog.Info("watch: orchestrated", "item", orch.ItemKey, "state", orch.State, "run", orch.RunState)
+			for _, res := range results {
+				if res.Error != "" {
+					slog.Warn("watch: push item failed", "item", res.ItemKey, "error", res.Error)
+					continue
+				}
+				slog.Info("watch: assigned item picked up", "workspace", ws, "item", res.ItemKey, "awp", res.AWPWorkItemID)
+				runCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+				orch, err := awpSvc.Orchestrate(runCtx, ws, res.ItemKey)
+				cancel()
+				if err != nil {
+					slog.Warn("watch: orchestrate failed", "item", res.ItemKey, "error", err)
+					continue
+				}
+				slog.Info("watch: orchestrated", "item", orch.ItemKey, "state", orch.State, "run", orch.RunState)
+			}
 		}
+		// Relay AWP state changes every pass, not only on pushes: a run can
+		// finish long after its item was assigned.
 		if _, err := awpSvc.PullUpdates(ctx, ws, true); err != nil {
 			slog.Warn("watch: relay failed", "workspace", ws, "error", err)
 		}
@@ -397,16 +397,10 @@ func draftMentionReply(ctx context.Context, role roles.Profile, ws int, item pro
 		"If it does not exist yet, say you are working on it, what you will deliver, and ask for any feedback or specifics needed. " +
 		"Do not mention governance, work-item registration or run states unless the requester asks about process."
 
-	dctx, cancel := context.WithTimeout(ctx, 150*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(dctx, "omp", "-p", "--mode", "text", "--no-tools", "--system-prompt", sys, user).Output()
-	if err == nil {
-		if text := strings.TrimSpace(string(out)); text != "" {
-			return text
-		}
-	} else {
-		slog.Warn("watch: mention reply draft failed", "role", role.Key, "error", err)
+	if text, ok := awp.RunOmpDraft(ctx, sys, user); ok {
+		return text
 	}
+	slog.Warn("watch: mention reply draft unavailable", "role", role.Key)
 	return fallbackMentionReply(role, item, pages)
 }
 

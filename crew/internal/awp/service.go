@@ -435,13 +435,7 @@ func (s *Service) pullOne(ctx context.Context, awpConn, ws *mcpclient.Client, wo
 	if ws == nil || combined == l.LastStatus {
 		return res
 	}
-	msg := fmt.Sprintf("[crew:awp] AgenticWorkPlatform update: %s. Work item %s.", combined, l.AWPWorkItemID)
-	if res.Outcome != "" {
-		msg += " Outcome: " + res.Outcome + "."
-	}
-	if res.WaitingFor != "" {
-		msg += " Waiting for: " + res.WaitingFor + "."
-	}
+	msg := draftRelayUpdate(ctx, l.ItemKey, res)
 	if err := s.postComment(ctx, ws, l.ItemKey, msg); err != nil {
 		res.Error = err.Error()
 		return res
