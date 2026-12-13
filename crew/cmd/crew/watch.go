@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -13,9 +16,11 @@ import (
 
 	"windshift/crew/internal/awp"
 	"windshift/crew/internal/config"
+	"windshift/crew/internal/mcpclient"
 	"windshift/crew/internal/negotiate"
 	"windshift/crew/internal/projects"
 	"windshift/crew/internal/wag"
+	"windshift/crew/roles"
 )
 
 // newWatchCmd builds the watch command: it polls Windshift for items assigned
@@ -26,7 +31,7 @@ func newWatchCmd(cfgPath func() string, load func() (config.Config, error)) *cob
 	var once bool
 	cmd := &cobra.Command{
 		Use:   "watch",
-		Short: "Pick up Windshift items assigned to crew agents and run them through AWP",
+		Short: "Pick up Windshift item assignments and comment mentions and run them through AWP",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := load()
 			if err != nil {
@@ -60,8 +65,10 @@ func newWatchCmd(cfgPath func() string, load func() (config.Config, error)) *cob
 			ticker := time.NewTicker(interval)
 			defer ticker.Stop()
 			slog.Info("crew watch started", "interval", interval.String(), "windshift", cfg.Windshift.URL)
+			seen := openSeenComments(filepath.Join(filepath.Dir(roomsFile), "watch-comments.json"))
 			for {
 				watchPass(ctx, proj, awpSvc)
+				commentPass(ctx, cfg, team, proj, prov, seen)
 				if once {
 					return nil
 				}
@@ -136,4 +143,194 @@ func watchPass(ctx context.Context, proj *projects.Service, awpSvc *awp.Service)
 			slog.Warn("watch: relay failed", "workspace", ws, "error", err)
 		}
 	}
+}
+
+// mentionComment is the subset of a Windshift comment the monitor routes.
+type mentionComment struct {
+	ID      int    `json:"id"`
+	ItemID  int    `json:"item_id"`
+	Content string `json:"content"`
+	Author  string `json:"author"`
+}
+
+// seenComments persists processed comment IDs so each mention is answered once.
+type seenComments struct {
+	Seen map[int]bool `json:"seen"`
+	path string
+}
+
+func openSeenComments(path string) *seenComments {
+	sc := &seenComments{Seen: map[int]bool{}, path: path}
+	if raw, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(raw, sc)
+		if sc.Seen == nil {
+			sc.Seen = map[int]bool{}
+		}
+	}
+	return sc
+}
+
+func (sc *seenComments) save() {
+	if sc.path == "" {
+		return
+	}
+	raw, err := json.Marshal(sc)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(sc.path, raw, 0o600)
+}
+
+// commentPass answers mentions of crew agents in Windshift comments: the
+// mentioned role registers the request as governed AWP work and replies on
+// the item with the work id and run outcome. Replies are prefixed "[crew:"
+// and agent-authored comments are skipped, so the monitor cannot loop.
+func commentPass(ctx context.Context, cfg config.Config, team []roles.Profile, proj *projects.Service, prov *wag.Provider, seen *seenComments) {
+	token, err := prov.Token(ctx, "")
+	if err != nil {
+		slog.Warn("watch: comment pass token failed", "error", err)
+		return
+	}
+	conn, err := mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), token)
+	if err != nil {
+		slog.Warn("watch: comment pass dial failed", "error", err)
+		return
+	}
+	summaries, err := proj.List(ctx)
+	if err != nil {
+		slog.Warn("watch: comment pass list failed", "error", err)
+		return
+	}
+	slog.Debug("watch: comment pass workspaces", "n", len(summaries))
+	for _, s := range summaries {
+		ws := s.Workspace.ID
+		if ws == 0 {
+			continue
+		}
+		var items struct {
+			Error string          `json:"error"`
+			Items []projects.Item `json:"items"`
+		}
+		if err := conn.Call(ctx, "list_items", map[string]any{"workspace_id": ws, "limit": 50}, &items); err != nil {
+			slog.Warn("watch: list items for comments failed", "workspace", ws, "error", err)
+			continue
+		}
+		slog.Debug("watch: comment pass items", "workspace", ws, "n", len(items.Items), "toolError", items.Error)
+		for _, it := range items.Items {
+			var cmts struct {
+				Error    string           `json:"error"`
+				Comments []mentionComment `json:"comments"`
+			}
+			if err := conn.Call(ctx, "list_comments", map[string]any{"item_key": it.Key}, &cmts); err != nil {
+				slog.Warn("watch: list comments failed", "item", it.Key, "error", err)
+				continue
+			}
+			slog.Debug("watch: comment pass comments", "item", it.Key, "n", len(cmts.Comments), "toolError", cmts.Error)
+			for _, c := range cmts.Comments {
+				slog.Debug("watch: comment pass comment", "id", c.ID, "author", c.Author, "seen", seen.Seen[c.ID], "content", c.Content)
+				if seen.Seen[c.ID] {
+					continue
+				}
+				seen.Seen[c.ID] = true
+				if strings.HasPrefix(c.Content, "[crew:") || strings.HasPrefix(c.Author, "Workload agent") {
+					continue
+				}
+				role := matchRole(team, c.Content)
+				if role == nil {
+					continue
+				}
+				slog.Info("watch: comment mention detected", "workspace", ws, "item", it.Key, "role", role.Key, "comment", c.ID)
+				respondToMention(ctx, cfg, prov, *role, it, c)
+			}
+		}
+	}
+	seen.save()
+}
+
+// matchRole maps a comment to the crew role it mentions by bot username.
+func matchRole(team []roles.Profile, content string) *roles.Profile {
+	low := strings.ToLower(content)
+	for i := range team {
+		p := &team[i]
+		// Windshift stores user mentions as @{Display#id}; the display name
+		// carries the WAG agent slug ("Workload agent/crew:<key>"), while the
+		// bot username uses the hyphen form.
+		for _, pat := range []string{strings.ToLower(p.BotUser), "crew:" + p.Key} {
+			if pat != "" && strings.Contains(low, pat) {
+				return p
+			}
+		}
+	}
+	return nil
+}
+
+// respondToMention registers the mentioned request as governed AWP work and
+// replies on the Windshift item as the mentioned role's agent user.
+func respondToMention(ctx context.Context, cfg config.Config, prov *wag.Provider, role roles.Profile, item projects.Item, c mentionComment) {
+	runes := []rune(c.Content)
+	quote := string(runes[:minInt(len(runes), 90)])
+	awpConn, err := awp.Dial(ctx, cfg.Awp.MCPURL(), cfg.Awp.Actor(), cfg.Awp.Tenant())
+	if err != nil {
+		slog.Warn("watch: mention awp dial failed", "role", role.Key, "error", err)
+		return
+	}
+	wi, err := awp.CreateWorkItem(ctx, awpConn, awp.CreateWorkItemArgs{
+		Tenant:             cfg.Awp.Tenant(),
+		Title:              fmt.Sprintf("[%s] %s: %s", role.Key, item.Key, quote),
+		Objective:          fmt.Sprintf("Windshift %s comment %d from %s: %s", item.Key, c.ID, c.Author, c.Content),
+		AcceptanceCriteria: []string{fmt.Sprintf("%s answers the mention on Windshift %s and the reply is visible on the item.", role.Name, item.Key)},
+		ExpectedOutcome:    fmt.Sprintf("%s acknowledges and delivers the requested design, plan or answer on the item.", role.Name),
+		SourceSystemID:     fmt.Sprintf("windshift-comment:%d", c.ID),
+	})
+	if err != nil {
+		slog.Warn("watch: mention work item failed", "role", role.Key, "error", err)
+		return
+	}
+	wi, err = awp.SubmitWorkItem(ctx, awpConn, wi.ID, wi.Version)
+	if err != nil {
+		slog.Warn("watch: mention submit failed", "role", role.Key, "error", err)
+		return
+	}
+	orchConn, err := awp.Dial(ctx, cfg.Awp.MCPURL(), cfg.Awp.OrchestratorActor(), cfg.Awp.Tenant())
+	if err != nil {
+		slog.Warn("watch: mention orchestrator dial failed", "role", role.Key, "error", err)
+		return
+	}
+	packages := []any{map[string]any{
+		"id":           "respond",
+		"objective":    fmt.Sprintf("Answer the mention on Windshift %s as %s.", item.Key, role.Name),
+		"agentProfile": cfg.Awp.OrchestrateAgentProfile(),
+	}}
+	wi, run, err := awp.OrchestrateWorkItem(ctx, orchConn, wi.ID, packages)
+	if err != nil {
+		slog.Warn("watch: mention orchestrate failed", "role", role.Key, "error", err)
+		return
+	}
+	roleToken, err := prov.Token(ctx, role.Key)
+	if err != nil {
+		slog.Warn("watch: mention role token failed", "role", role.Key, "error", err)
+		return
+	}
+	roleConn, err := mcpclient.Dial(ctx, cfg.Windshift.MCPURL(), roleToken)
+	if err != nil {
+		slog.Warn("watch: mention role dial failed", "role", role.Key, "error", err)
+		return
+	}
+	content := fmt.Sprintf("[crew:%s] Mention received on %s (\"%s\"). Registered governed work %s (state %s); run state=%s outcome=%s.",
+		role.Key, item.Key, item.Title, wi.ID, wi.State, run.State, run.Outcome)
+	var out struct {
+		Error string `json:"error"`
+	}
+	if err := roleConn.Call(ctx, "add_comment", map[string]any{"item_key": item.Key, "content": content}, &out); err != nil {
+		slog.Warn("watch: mention reply failed", "role", role.Key, "error", err)
+		return
+	}
+	slog.Info("watch: mention answered", "item", item.Key, "role", role.Key, "work", wi.ID)
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
