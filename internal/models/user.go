@@ -2,6 +2,11 @@ package models
 
 import "time"
 
+// AgentProvenanceWorkload marks agents auto-created for Workload Identity
+// Providers (WAG): remote workloads that act with least-privilege tokens, so
+// they need workspace membership but no Agent Studio binding to be actionable.
+const AgentProvenanceWorkload = "workload"
+
 // User represents a system user
 type User struct {
 	ID                    int    `json:"id"`

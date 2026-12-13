@@ -52,7 +52,10 @@ func (r *WorkspaceUserResolver) List(ctx context.Context, workspaceID int) ([]mo
 	resolved := make([]models.User, 0, len(users))
 	for _, user := range users {
 		agentPresence, readyAgent := presence[user.ID]
-		if user.IsAgent && !readyAgent {
+		// WAG workload agents act remotely with least-privilege tokens; their
+		// workspace membership (permission check below) replaces the Agent
+		// Studio ready-binding requirement that governs local agents.
+		if user.IsAgent && !readyAgent && user.AgentProvenance != models.AgentProvenanceWorkload {
 			continue
 		}
 		allowed, err := r.permissions.HasWorkspacePermission(user.ID, workspaceID, models.PermissionItemView)
@@ -94,7 +97,9 @@ func (r *WorkspaceUserResolver) CanAct(ctx context.Context, userID, workspaceID 
 	if !user.IsActive {
 		return false, nil
 	}
-	if user.IsAgent {
+	// WAG workload agents have no local binding; membership + permission below
+	// is their actionability gate.
+	if user.IsAgent && user.AgentProvenance != models.AgentProvenanceWorkload {
 		presence, err := r.presence.ForWorkspace(ctx, workspaceID)
 		if err != nil {
 			return false, fmt.Errorf("workspace user resolver: %w", err)
