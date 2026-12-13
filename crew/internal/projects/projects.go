@@ -16,6 +16,7 @@ import (
 
 	"windshift/crew/internal/config"
 	"windshift/crew/internal/negotiate"
+	"windshift/crew/internal/wag"
 	"windshift/crew/roles"
 )
 
@@ -267,30 +268,55 @@ func (s *Service) Detail(ctx context.Context, workspaceID int) (Detail, error) {
 
 func (s *Service) roleStatus(ctx context.Context, c Conn, p *roles.Profile, workspaceID int) RoleStatus {
 	rs := RoleStatus{Role: p.Key, Name: p.Name, BotUser: p.BotUser, Negotiator: p.Negotiator, Items: []Item{}}
-	var users struct {
-		Error string `json:"error"`
-		Users []struct {
-			ID       int      `json:"id"`
-			Name     string   `json:"name"`
-			Username string   `json:"username"`
-			Email    string   `json:"email"`
-			Roles    []string `json:"workspace_roles"`
-		} `json:"users"`
+	type foundUser struct {
+		ID       int      `json:"id"`
+		Name     string   `json:"name"`
+		Username string   `json:"username"`
+		Email    string   `json:"email"`
+		Roles    []string `json:"workspace_roles"`
 	}
-	if err := c.Call(ctx, "find_users", map[string]any{"query": p.BotUser, "workspace_id": workspaceID}, &users); err != nil {
+	find := func(query string) ([]foundUser, error) {
+		var out struct {
+			Error string      `json:"error"`
+			Users []foundUser `json:"users"`
+		}
+		if err := c.Call(ctx, "find_users", map[string]any{"query": query, "workspace_id": workspaceID}, &out); err != nil {
+			return nil, err
+		}
+		if out.Error != "" {
+			return nil, errors.New(out.Error)
+		}
+		return out.Users, nil
+	}
+	matched := func(list []foundUser) bool {
+		for _, u := range list {
+			// WAG-issued workloads land as auto-created agent users whose display
+			// name carries the workload subject (agent/crew:<role>), not the bot
+			// username; match either identity so the members table resolves.
+			if strings.EqualFold(u.Username, p.BotUser) || strings.EqualFold(u.Name, p.BotUser) ||
+				strings.HasPrefix(strings.ToLower(u.Email), strings.ToLower(p.BotUser)+"@") ||
+				strings.Contains(u.Name, wag.Subject(p.Key)) {
+				rs.Member, rs.UserID, rs.WorkspaceRoles = true, u.ID, u.Roles
+				return true
+			}
+		}
+		return false
+	}
+	list, err := find(p.BotUser)
+	if err != nil {
 		rs.Error = err.Error()
 		return rs
 	}
-	if users.Error != "" {
-		rs.Error = users.Error
-		return rs
-	}
-	for _, u := range users.Users {
-		if strings.EqualFold(u.Username, p.BotUser) || strings.EqualFold(u.Name, p.BotUser) ||
-			strings.HasPrefix(strings.ToLower(u.Email), strings.ToLower(p.BotUser)+"@") {
-			rs.Member, rs.UserID, rs.WorkspaceRoles = true, u.ID, u.Roles
-			break
+	if !matched(list) {
+		// WAG agent usernames are sanitized and truncated per subject, so the
+		// bot-user query can miss them; the role key appears verbatim in the
+		// agent user's display name — retry with it.
+		list, err = find(p.Key)
+		if err != nil {
+			rs.Error = err.Error()
+			return rs
 		}
+		_ = matched(list)
 	}
 	if !rs.Member {
 		return rs
