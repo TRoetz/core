@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -240,7 +241,7 @@ func commentPass(ctx context.Context, cfg config.Config, team []roles.Profile, p
 					continue
 				}
 				slog.Info("watch: comment mention detected", "workspace", ws, "item", it.Key, "role", role.Key, "comment", c.ID)
-				respondToMention(ctx, cfg, prov, *role, it, c)
+				respondToMention(ctx, cfg, prov, *role, ws, it, c)
 			}
 		}
 	}
@@ -265,8 +266,10 @@ func matchRole(team []roles.Profile, content string) *roles.Profile {
 }
 
 // respondToMention registers the mentioned request as governed AWP work and
-// replies on the Windshift item as the mentioned role's agent user.
-func respondToMention(ctx context.Context, cfg config.Config, prov *wag.Provider, role roles.Profile, item projects.Item, c mentionComment) {
+// replies on the Windshift item as the mentioned role's agent user, in the
+// role's own voice: drafted from facts gathered on the item, not from a
+// status template.
+func respondToMention(ctx context.Context, cfg config.Config, prov *wag.Provider, role roles.Profile, ws int, item projects.Item, c mentionComment) {
 	runes := []rune(c.Content)
 	quote := string(runes[:minInt(len(runes), 90)])
 	awpConn, err := awp.Dial(ctx, cfg.Awp.MCPURL(), cfg.Awp.Actor(), cfg.Awp.Tenant())
@@ -301,7 +304,7 @@ func respondToMention(ctx context.Context, cfg config.Config, prov *wag.Provider
 		"objective":    fmt.Sprintf("Answer the mention on Windshift %s as %s.", item.Key, role.Name),
 		"agentProfile": cfg.Awp.OrchestrateAgentProfile(),
 	}}
-	wi, run, err := awp.OrchestrateWorkItem(ctx, orchConn, wi.ID, packages)
+	wi, _, err = awp.OrchestrateWorkItem(ctx, orchConn, wi.ID, packages)
 	if err != nil {
 		slog.Warn("watch: mention orchestrate failed", "role", role.Key, "error", err)
 		return
@@ -316,8 +319,8 @@ func respondToMention(ctx context.Context, cfg config.Config, prov *wag.Provider
 		slog.Warn("watch: mention role dial failed", "role", role.Key, "error", err)
 		return
 	}
-	content := fmt.Sprintf("[crew:%s] Mention received on %s (\"%s\"). Registered governed work %s (state %s); run state=%s outcome=%s.",
-		role.Key, item.Key, item.Title, wi.ID, wi.State, run.State, run.Outcome)
+	pages := designPages(ctx, roleConn, ws, item, cfg.Windshift.URL)
+	content := draftMentionReply(ctx, role, ws, item, c, wi.ID, wi.State, pages)
 	var out struct {
 		Error string `json:"error"`
 	}
@@ -326,6 +329,104 @@ func respondToMention(ctx context.Context, cfg config.Config, prov *wag.Provider
 		return
 	}
 	slog.Info("watch: mention answered", "item", item.Key, "role", role.Key, "work", wi.ID)
+}
+
+// pageFact is a workspace page that may already hold the requested design.
+type pageFact struct {
+	Title string
+	URL   string
+}
+
+// designPages lists workspace pages whose titles reference the item, so a
+// drafted reply can point at designs that already exist instead of promising
+// work that is already delivered.
+func designPages(ctx context.Context, conn *mcpclient.Client, ws int, item projects.Item, baseURL string) []pageFact {
+	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	var out struct {
+		Error string `json:"error"`
+		Pages []struct {
+			Title string `json:"title"`
+			URL   string `json:"url"`
+		} `json:"pages"`
+	}
+	if err := conn.Call(cctx, "list_pages", map[string]any{"workspace_id": ws}, &out); err != nil || out.Error != "" {
+		slog.Debug("watch: design page lookup failed", "workspace", ws, "error", err, "toolError", out.Error)
+		return nil
+	}
+	needles := []string{strings.ToLower(item.Key), strings.ToLower(item.Title)}
+	var facts []pageFact
+	for _, p := range out.Pages {
+		low := strings.ToLower(p.Title)
+		for _, n := range needles {
+			if n != "" && strings.Contains(low, n) {
+				url := p.URL
+				if strings.HasPrefix(url, "/") {
+					url = strings.TrimRight(baseURL, "/") + url
+				}
+				facts = append(facts, pageFact{Title: p.Title, URL: url})
+				break
+			}
+		}
+	}
+	return facts
+}
+
+// draftMentionReply writes the role's comment the way a colleague would:
+// short, conversational, grounded in facts gathered from Windshift. The omp
+// runtime drafts the prose; when it cannot answer, a plainly worded fallback
+// built from the same facts keeps the thread human.
+func draftMentionReply(ctx context.Context, role roles.Profile, ws int, item projects.Item, c mentionComment, workID, workState string, pages []pageFact) string {
+	facts := &strings.Builder{}
+	fmt.Fprintf(facts, "Workspace id: %d\nItem: %s — %s (status %s)\n", ws, item.Key, item.Title, item.Status)
+	if len(pages) == 0 {
+		facts.WriteString("Design pages already in this workspace for this item: none yet.\n")
+	} else {
+		facts.WriteString("Design pages already in this workspace for this item:\n")
+		for _, p := range pages {
+			fmt.Fprintf(facts, "- %s: %s\n", p.Title, p.URL)
+		}
+	}
+	fmt.Fprintf(facts, "Governed work registered for this request: %s (state %s)\n", workID, workState)
+	user := fmt.Sprintf("%s\n\n%s wrote: %s\n\nDraft the reply as %s now.", facts.String(), c.Author, c.Content, role.Name)
+	sys := role.SystemPrompt() + "\n\n" +
+		"You are replying as a colleague in a Windshift work-item comment thread. " +
+		"Rules: one to four sentences of plain conversational prose; no status codes, machine markers or bullet lists. " +
+		"Use only the facts given; never invent URLs, page names, identifiers or file names. " +
+		"If the requester asks for a deliverable that already exists in the facts, point at it directly, including the link. " +
+		"If it does not exist yet, say you are working on it, what you will deliver, and ask for any feedback or specifics needed. " +
+		"Do not mention governance, work-item registration or run states unless the requester asks about process."
+
+	dctx, cancel := context.WithTimeout(ctx, 150*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(dctx, "omp", "-p", "--mode", "text", "--no-tools", "--system-prompt", sys, user).Output()
+	if err == nil {
+		if text := strings.TrimSpace(string(out)); text != "" {
+			return text
+		}
+	} else {
+		slog.Warn("watch: mention reply draft failed", "role", role.Key, "error", err)
+	}
+	return fallbackMentionReply(role, item, pages)
+}
+
+// fallbackMentionReply is the no-runtime path: human-worded, but built from
+// the same facts without a model call.
+func fallbackMentionReply(role roles.Profile, item projects.Item, pages []pageFact) string {
+	reply := fmt.Sprintf("Hi — %s here. I've picked up your request on %s (\"%s\"). ", role.Name, item.Key, item.Title)
+	if len(pages) > 0 {
+		reply += "The latest design is already on the workspace pages: "
+		for i, p := range pages {
+			if i > 0 {
+				reply += ", "
+			}
+			reply += fmt.Sprintf("%s (%s)", p.Title, p.URL)
+		}
+		reply += ". Let me know if you want anything expanded."
+	} else {
+		reply += "I'm drafting it now and will post it here for review shortly — tell me if a specific aspect matters most."
+	}
+	return reply
 }
 
 func minInt(a, b int) int {
