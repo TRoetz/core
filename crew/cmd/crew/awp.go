@@ -302,6 +302,50 @@ func newAwpCmd(load func() (config.Config, error), cfgPath *string) *cobra.Comma
 	pullCmd.Flags().BoolVar(&postComment, "comment", false, "post changed states as comments on the Windshift items")
 	_ = pullCmd.MarkFlagRequired("workspace")
 
+	var goalWorkspace int
+	var goalComment bool
+	goalsCmd := &cobra.Command{
+		Use:   "goals",
+		Short: "Relay AWP project goals into a Windshift workspace backlog",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var results []awp.GoalResult
+			err := withCtx(func(ctx context.Context, s *awp.Service) error {
+				var err error
+				results, err = s.PullGoals(ctx, goalWorkspace, goalComment)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			if err := print(cmd, results); err != nil {
+				return err
+			}
+			if jsonOut {
+				return nil
+			}
+			for _, r := range results {
+				line := fmt.Sprintf("%s\t%s", r.GoalID, r.Status)
+				if r.ItemKey != "" {
+					line += "\t" + r.ItemKey
+				}
+				if r.Created {
+					line += "\t[created]"
+				}
+				if r.Commented {
+					line += "\t[commented]"
+				}
+				if r.Error != "" {
+					line += "\t" + r.Error
+				}
+				fmt.Fprintln(cmd.OutOrStdout(), line)
+			}
+			return nil
+		},
+	}
+	goalsCmd.Flags().IntVar(&goalWorkspace, "workspace", 0, "Windshift workspace id (required)")
+	goalsCmd.Flags().BoolVar(&goalComment, "comment", true, "post changed goal states as comments on the Windshift items")
+	_ = goalsCmd.MarkFlagRequired("workspace")
+
 	var orchWorkspace int
 	orchestrateCmd := &cobra.Command{
 		Use:   "orchestrate <item key>",
@@ -330,9 +374,9 @@ func newAwpCmd(load func() (config.Config, error), cfgPath *string) *cobra.Comma
 	orchestrateCmd.Flags().IntVar(&orchWorkspace, "workspace", 0, "Windshift workspace id (required)")
 	_ = orchestrateCmd.MarkFlagRequired("workspace")
 
-	for _, c := range []*cobra.Command{status, projectsCmd, syncCmd, syncAgentsCmd, pushCmd, pullCmd, orchestrateCmd} {
+	for _, c := range []*cobra.Command{status, projectsCmd, syncCmd, syncAgentsCmd, pushCmd, pullCmd, orchestrateCmd, goalsCmd} {
 		c.Flags().BoolVar(&jsonOut, "json", false, "output JSON")
 	}
-	cmd.AddCommand(status, projectsCmd, syncCmd, syncAgentsCmd, pushCmd, pullCmd, orchestrateCmd)
+	cmd.AddCommand(status, projectsCmd, syncCmd, syncAgentsCmd, pushCmd, pullCmd, orchestrateCmd, goalsCmd)
 	return cmd
 }

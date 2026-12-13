@@ -29,11 +29,23 @@ type WorkItemLink struct {
 	LastStatus string `json:"last_status,omitempty"`
 }
 
+// GoalLink records the Windshift backlog item relaying one AWP goal.
+type GoalLink struct {
+	GoalID      string    `json:"goal_id"`
+	WorkspaceID int       `json:"workspace_id"`
+	ItemKey     string    `json:"item_key"`
+	RelayedAt   time.Time `json:"relayed_at"`
+	// LastProgress is the goal status (+ progress note) last relayed;
+	// PullGoals comments only when it changes.
+	LastProgress string `json:"last_progress,omitempty"`
+}
+
 // State is the persisted AWP mapping: Crew project → AWP project and
 // Windshift item → AWP work item.
 type State struct {
 	Projects  map[string]ProjectLink  `json:"projects"`
 	WorkItems map[string]WorkItemLink `json:"work_items"`
+	Goals     map[string]GoalLink     `json:"goals"`
 }
 
 // Store persists State as JSON (awp.json next to the rooms file). An empty
@@ -46,7 +58,7 @@ type Store struct {
 
 // OpenStore loads the mappings at path (missing file = empty).
 func OpenStore(path string) (*Store, error) {
-	s := &Store{path: path, state: State{Projects: map[string]ProjectLink{}, WorkItems: map[string]WorkItemLink{}}}
+	s := &Store{path: path, state: State{Projects: map[string]ProjectLink{}, WorkItems: map[string]WorkItemLink{}, Goals: map[string]GoalLink{}}}
 	if path == "" {
 		return s, nil
 	}
@@ -65,6 +77,9 @@ func OpenStore(path string) (*Store, error) {
 	}
 	if s.state.WorkItems == nil {
 		s.state.WorkItems = map[string]WorkItemLink{}
+	}
+	if s.state.Goals == nil {
+		s.state.Goals = map[string]GoalLink{}
 	}
 	return s, nil
 }
@@ -138,6 +153,40 @@ func (s *Store) Counts() (projects, workItems int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.state.Projects), len(s.state.WorkItems)
+}
+
+// GoalLinkFor returns the Windshift item relaying one AWP goal.
+func (s *Store) GoalLinkFor(workspaceID int, goalID string) (GoalLink, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	l, ok := s.state.Goals[goalLinkKey(workspaceID, goalID)]
+	return l, ok
+}
+
+// PutGoalLink records (or replaces) a goal's Windshift mapping.
+func (s *Store) PutGoalLink(workspaceID int, l GoalLink) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.state.Goals[goalLinkKey(l.WorkspaceID, l.GoalID)] = l
+	return s.saveLocked()
+}
+
+// UpdateGoalProgress records the goal progress last relayed to Windshift.
+func (s *Store) UpdateGoalProgress(workspaceID int, goalID, progress string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k := goalLinkKey(workspaceID, goalID)
+	l, ok := s.state.Goals[k]
+	if !ok {
+		return nil
+	}
+	l.LastProgress = progress
+	s.state.Goals[k] = l
+	return s.saveLocked()
+}
+
+func goalLinkKey(workspaceID int, goalID string) string {
+	return itemLinkKey(workspaceID, goalID)
 }
 
 func (s *Store) saveLocked() error {

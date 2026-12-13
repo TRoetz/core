@@ -86,3 +86,25 @@ func relayFallback(itemKey string, res PullResult) string {
 	}
 	return msg
 }
+
+// draftGoalUpdate words a goal status change the way a colleague would post
+// it in the Windshift backlog thread tracking the goal.
+func draftGoalUpdate(ctx context.Context, g AWPGoal, itemKey string) string {
+	facts := &strings.Builder{}
+	fmt.Fprintf(facts, "AWP goal: %s\nGoal status: %s\n", g.Title, g.Status)
+	if strings.TrimSpace(g.Progress) != "" {
+		fmt.Fprintf(facts, "Progress: %s\n", g.Progress)
+	}
+	facts.WriteString("This goal lives in the AWP project and its agents do the work there; this Windshift item tracks it in the backlog.\n")
+	sys := "You are the crew coordination bot posting a status update in a Windshift work-item thread as a colleague would. " +
+		"Rules: one to three sentences of plain conversational prose; say what changed and, when action is needed, what the reader should do next; " +
+		"no status codes, key=value dumps, machine markers or bullet lists; use only the facts given; never invent links, identifiers or outcomes."
+	if text, ok := RunOmpDraft(ctx, sys, facts.String()+"\nDraft the update now."); ok {
+		return text
+	}
+	msg := fmt.Sprintf("Quick update on the goal \"%s\": it is now %s.", g.Title, HumanizeState(g.Status))
+	if strings.TrimSpace(g.Progress) != "" {
+		msg += " " + strings.TrimSpace(g.Progress) + "."
+	}
+	return msg
+}

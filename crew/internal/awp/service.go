@@ -551,3 +551,134 @@ func (s *Service) SetAutopilot(ctx context.Context, enabled bool) (bool, error) 
 	}
 	return out.Enabled, nil
 }
+
+// AWPGoal is one project goal as reported by AWP's goal store.
+type AWPGoal struct {
+	ID              string   `json:"id"`
+	ProjectID       string   `json:"projectId"`
+	Title           string   `json:"title"`
+	Description     string   `json:"description"`
+	SuccessCriteria []string `json:"successCriteria"`
+	Status          string   `json:"status"`
+	WorkItemIDs     []string `json:"workItemIds"`
+	Progress        string   `json:"progress"`
+	UpdatedAt       string   `json:"updatedAt"`
+}
+
+// GoalResult is one AWP goal after relaying into a Windshift workspace.
+type GoalResult struct {
+	GoalID    string `json:"goal_id"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	ItemKey   string `json:"item_key,omitempty"`
+	Created   bool   `json:"created"`
+	Commented bool   `json:"commented"`
+	Error     string `json:"error,omitempty"`
+}
+
+// PullGoals relays AWP project goals into a Windshift workspace. A goal not
+// yet relayed here becomes a backlog item in that workspace; afterwards a
+// status comment is posted whenever the goal's status or progress changed —
+// this is how goal-driver work reaches the Windshift backlog, since those
+// work items are created in AWP and never pushed from Windshift.
+func (s *Service) PullGoals(ctx context.Context, workspaceID int, postComment bool) ([]GoalResult, error) {
+	if err := s.requireEnabled(); err != nil {
+		return nil, err
+	}
+	if workspaceID <= 0 {
+		return nil, errors.New("workspace must be a positive id")
+	}
+	projectID := s.projectIDForWorkspace(ctx, workspaceID)
+	if projectID == "" {
+		return nil, fmt.Errorf("workspace %d is not a synced crew project", workspaceID)
+	}
+	c, err := s.dialAWP(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = c.Close() }()
+	var goals []AWPGoal
+	if err := c.Call(ctx, "list_project_goals", map[string]any{"projectId": projectID}, &goals); err != nil {
+		return nil, err
+	}
+	ws, err := s.windshiftConn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = ws.Close() }()
+	out := make([]GoalResult, 0, len(goals))
+	for _, g := range goals {
+		out = append(out, s.pullGoal(ctx, ws, workspaceID, g, postComment))
+	}
+	return out, nil
+}
+
+func (s *Service) pullGoal(ctx context.Context, ws *mcpclient.Client, workspaceID int, g AWPGoal, postComment bool) GoalResult {
+	res := GoalResult{GoalID: g.ID, Title: g.Title, Status: g.Status}
+	link, ok := s.Store.GoalLinkFor(workspaceID, g.ID)
+	if ok {
+		res.ItemKey = link.ItemKey
+	} else {
+		var created struct {
+			ID   int    `json:"id"`
+			Key  string `json:"key"`
+			Err  string `json:"error"`
+		}
+		if err := ws.Call(ctx, "create_item", map[string]any{
+			"workspace_id": workspaceID,
+			"title":        "Goal: " + g.Title,
+			"description":  goalDescription(g),
+		}, &created); err != nil {
+			res.Error = err.Error()
+			return res
+		}
+		if created.Err != "" {
+			res.Error = created.Err
+			return res
+		}
+		if created.Key == "" {
+			created.Key = strconv.Itoa(created.ID)
+		}
+		link = GoalLink{GoalID: g.ID, WorkspaceID: workspaceID, ItemKey: created.Key, RelayedAt: time.Now().UTC()}
+		res.ItemKey, res.Created = created.Key, true
+	}
+	if err := s.Store.PutGoalLink(workspaceID, link); err != nil {
+		res.Error = err.Error()
+		return res
+	}
+
+	progress := g.Status
+	if strings.TrimSpace(g.Progress) != "" {
+		progress += " · " + strings.TrimSpace(g.Progress)
+	}
+	if !postComment || progress == link.LastProgress {
+		return res
+	}
+	if err := s.postComment(ctx, ws, res.ItemKey, draftGoalUpdate(ctx, g, res.ItemKey)); err != nil {
+		res.Error = err.Error()
+		return res
+	}
+	res.Commented = true
+	_ = s.Store.UpdateGoalProgress(workspaceID, g.ID, progress)
+	return res
+}
+
+// goalDescription words a goal as a backlog item: its description, the
+// success criteria as a checklist and the AWP work item driving it.
+func goalDescription(g AWPGoal) string {
+	var b strings.Builder
+	if strings.TrimSpace(g.Description) != "" {
+		b.WriteString(strings.TrimSpace(g.Description))
+		b.WriteString("\n")
+	}
+	if len(g.SuccessCriteria) > 0 {
+		b.WriteString("\n## Success criteria\n")
+		for _, c := range g.SuccessCriteria {
+			fmt.Fprintf(&b, "\n- [ ] %s", c)
+		}
+	}
+	if len(g.WorkItemIDs) > 0 {
+		fmt.Fprintf(&b, "\n\nDriven by AWP work item %s.", g.WorkItemIDs[0])
+	}
+	return b.String()
+}

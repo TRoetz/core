@@ -143,6 +143,11 @@ func watchPass(ctx context.Context, proj *projects.Service, awpSvc *awp.Service)
 		if _, err := awpSvc.PullUpdates(ctx, ws, true); err != nil {
 			slog.Warn("watch: relay failed", "workspace", ws, "error", err)
 		}
+		// Goal relay: work the AWP goal driver creates reaches the Windshift
+		// backlog through goals, not through pushed items.
+		if _, err := awpSvc.PullGoals(ctx, ws, true); err != nil {
+			slog.Warn("watch: goal relay failed", "workspace", ws, "error", err)
+		}
 	}
 }
 
