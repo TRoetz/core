@@ -228,6 +228,8 @@ func newRootCmd() *cobra.Command {
 	root.AddCommand(newAgentCmd(load, &cfgPath))
 	root.AddCommand(newAwpCmd(load, &cfgPath))
 
+	root.AddCommand(newWatchCmd(func() string { return cfgPath }, load))
+
 	return root
 }
 

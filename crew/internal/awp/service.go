@@ -55,6 +55,12 @@ func New(cfg config.Config, store *Store) *Service {
 // Enabled reports whether the AWP integration is configured.
 func (s *Service) Enabled() bool { return s.Cfg.Awp.Enabled }
 
+// Linked reports whether a Windshift item already has an AWP work item link.
+func (s *Service) Linked(workspaceID int, itemKey string) bool {
+	_, ok := s.Store.WorkItemLinkFor(workspaceID, itemKey)
+	return ok
+}
+
 func (s *Service) requireEnabled() error {
 	if !s.Cfg.Awp.Enabled {
 		return errors.New("awp integration is not enabled (set awp.enabled: true in crew.yaml)")
