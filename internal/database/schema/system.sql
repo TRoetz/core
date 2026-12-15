@@ -155,6 +155,19 @@ CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_token_hash ON oauth_refresh_
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_api_token_id ON oauth_refresh_tokens(api_token_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_expires_at ON oauth_refresh_tokens(expires_at);
 
+-- workload_identities: JIT agent-user mapping for the Workload
+-- Authorization Grant (WAG) jwt-bearer grant. One row per (iss, sub)
+-- pair: the first WAG for a pair provisions an agent user (IsAgent,
+-- provenance "workload"); later WAGs reuse the mapping. Deleting the
+-- user cascades the mapping away so the next WAG re-provisions.
+CREATE TABLE IF NOT EXISTS workload_identities (
+	iss TEXT NOT NULL,
+	sub TEXT NOT NULL,
+	user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	UNIQUE (iss, sub)
+);
+
 -- Collection categories table (for organizing global collections)
 CREATE TABLE IF NOT EXISTS collection_categories (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

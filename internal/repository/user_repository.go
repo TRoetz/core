@@ -198,11 +198,12 @@ func (r *UserRepository) GetByID(id int) (*models.User, error) {
 	var avatarURL, timezone, language sql.NullString
 	var requiresPasswordReset sql.NullBool
 	var agentOwnerUserID sql.NullInt64
+	var agentProvenance sql.NullString
 	err := r.db.QueryRow(`
-		SELECT id, email, username, first_name, last_name, is_active, avatar_url, requires_password_reset, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, created_at, updated_at
+		SELECT id, email, username, first_name, last_name, is_active, avatar_url, requires_password_reset, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, agent_provenance, created_at, updated_at
 		FROM users WHERE id = ?
 	`, id).Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName,
-		&u.IsActive, &avatarURL, &requiresPasswordReset, &timezone, &language, &u.IsAgent, &agentOwnerUserID, &u.CreatedAt, &u.UpdatedAt)
+		&u.IsActive, &avatarURL, &requiresPasswordReset, &timezone, &language, &u.IsAgent, &agentOwnerUserID, &agentProvenance, &u.CreatedAt, &u.UpdatedAt)
 	if err != nil {
 		return nil, notFoundOrWrap(err, fmt.Sprintf("get user %d", id))
 	}
@@ -216,6 +217,7 @@ func (r *UserRepository) GetByID(id int) (*models.User, error) {
 	if language.Valid {
 		u.Language = language.String
 	}
+	u.AgentProvenance = agentProvenance.String
 	if agentOwnerUserID.Valid {
 		ownerID := int(agentOwnerUserID.Int64)
 		u.AgentOwnerUserID = &ownerID
@@ -233,7 +235,7 @@ func (r *UserRepository) ListByIDs(ctx context.Context, ids []int) ([]models.Use
 	placeholders, args := inPlaceholders(ids)
 	//nolint:gosec // G201: placeholders is a fixed "?," pattern, never user input
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id, email, username, first_name, last_name, is_active, avatar_url, requires_password_reset, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, created_at, updated_at
+		SELECT id, email, username, first_name, last_name, is_active, avatar_url, requires_password_reset, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, agent_provenance, created_at, updated_at
 		FROM users WHERE id IN (`+placeholders+`)`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list users by id: %w", err)
@@ -246,8 +248,9 @@ func (r *UserRepository) ListByIDs(ctx context.Context, ids []int) ([]models.Use
 		var avatarURL, timezone, language sql.NullString
 		var requiresPasswordReset sql.NullBool
 		var agentOwnerUserID sql.NullInt64
+		var agentProvenance sql.NullString
 		if err := rows.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName,
-			&u.IsActive, &avatarURL, &requiresPasswordReset, &timezone, &language, &u.IsAgent, &agentOwnerUserID, &u.CreatedAt, &u.UpdatedAt); err != nil {
+			&u.IsActive, &avatarURL, &requiresPasswordReset, &timezone, &language, &u.IsAgent, &agentOwnerUserID, &agentProvenance, &u.CreatedAt, &u.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan user by id: %w", err)
 		}
 		u.AvatarURL = avatarURL.String
@@ -260,6 +263,7 @@ func (r *UserRepository) ListByIDs(ctx context.Context, ids []int) ([]models.Use
 		if language.Valid {
 			u.Language = language.String
 		}
+		u.AgentProvenance = agentProvenance.String
 		if agentOwnerUserID.Valid {
 			ownerID := int(agentOwnerUserID.Int64)
 			u.AgentOwnerUserID = &ownerID

@@ -38,6 +38,7 @@ const sendJSON = (method, path, data) =>
 const project = (id) => `api/projects/${encodeURIComponent(id)}`;
 const terminal = (id) => `api/terminals/${encodeURIComponent(id)}`;
 const room = (key) => `api/negotiate/rooms/${encodeURIComponent(key)}`;
+const planningSession = (id) => `api/planning/sessions/${encodeURIComponent(id)}`;
 
 export const crewApi = {
   version: () => getJSON('api/version'),
@@ -78,6 +79,31 @@ export const crewApi = {
   terminalInput: (id, kind, text = '') => postJSON(`${terminal(id)}/input`, { kind, text }),
   answer: (id, answer) => postJSON(`${terminal(id)}/answer`, answer),
   terminalEventsUrl: (id) => `${terminal(id)}/events`,
+  // AgenticWorkPlatform integration; routes return service errors while awp.enabled is off.
+  awpStatus: () => getJSON('api/awp/status'),
+  awpProjects: () => getJSON('api/awp/projects'),
+  awpAgents: () => getJSON('api/awp/agents'),
+  awpSync: () => postJSON('api/awp/sync'),
+  awpSyncAgents: () => postJSON('api/awp/sync-agents'),
+  awpAutopilot: () => getJSON('api/awp/autopilot'),
+  awpSetAutopilot: (enabled) => sendJSON('PUT', 'api/awp/autopilot', { enabled }),
+  // Solution planning: the console proxies /api/planning/* to AWP (no
+  // cross-origin call from the browser); see PLANNING-CONTRACT.md.
+  planningSessions: () => getJSON('api/planning/sessions'),
+  planningSession: (id) => getJSON(planningSession(id)),
+  createPlanningSession: ({ title, detail, problemStatement }) =>
+    postJSON('api/planning/sessions', { title, detail, problemStatement }),
+  planningTurn: (id, op, extra = {}) => postJSON(`${planningSession(id)}/turn`, { op, ...extra }),
+  planningFinalize: (id) => postJSON(`${planningSession(id)}/finalize`),
+  planningArtifacts: (id) => getJSON(`${planningSession(id)}/artifacts`),
+  planningAttachmentUrl: (id, name) => `${planningSession(id)}/attachments/${encodeURIComponent(name)}`,
+  planningArtifactUrl: (id, name) => `${planningSession(id)}/artifacts/${encodeURIComponent(name)}`,
+  uploadPlanningAttachment: (id, file, caption = '') => {
+    const form = new FormData();
+    form.append('file', file);
+    if (caption) form.append('caption', caption);
+    return request(`${planningSession(id)}/attachments`, { method: 'POST', body: form });
+  },
 };
 
 /** Link to a Windshift item. */

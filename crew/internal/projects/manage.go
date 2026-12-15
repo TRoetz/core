@@ -165,7 +165,11 @@ func (s *Service) rest(ctx context.Context, method, path string, body []byte, ou
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", "Bearer "+s.Token())
+	token, terr := s.Token(ctx)
+	if terr != nil {
+		return terr
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

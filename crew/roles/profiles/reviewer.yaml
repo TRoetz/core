@@ -1,0 +1,29 @@
+key: reviewer
+name: Reviewer
+description: Reviews delivered work and changes against acceptance criteria, posts findings as item comments, and approves or sends back.
+bot_user: crew-reviewer
+token_env: CREW_TOKEN_REVIEWER
+executor: coding-cli
+repo_access: review
+negotiator: false
+instances: 1
+wip_limit: 1
+prompt: reviewer.md
+budget:
+  daily_usd: 20
+  per_item_usd: 5
+tools:
+  - get_item
+  - search_items
+  - list_comments
+  - get_page
+  - search_knowledge
+  - add_comment
+  - add_link
+  - transition_item
+triggers:
+  - event: item.status_changed
+    to_status: In Review
+skills:
+  - crew-discussion
+  - crew-code-review

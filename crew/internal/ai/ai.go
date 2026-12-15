@@ -93,6 +93,11 @@ type Resolver struct {
 	Config     *config.Config
 	Getenv     func(string) string
 	HTTPClient *http.Client
+	// WindshiftToken returns the bearer token for Windshift calls (the AI
+	// chat fallback and the connection catalog) for a role key; "" selects
+	// the console's own identity. Set when the Workload Authorization Grant
+	// is enabled (WAG-CONTRACT.md §5); nil reads the shared env token.
+	WindshiftToken func(ctx context.Context, role string) (string, error)
 	// FetchWindshift returns Windshift's enabled LLM connections. Only called
 	// when a connection uses windshift_connection.
 	FetchWindshift func(ctx context.Context) ([]WindshiftConnection, error)
@@ -210,7 +215,11 @@ func (r *Resolver) windshiftBinding(name, model string) Binding {
 	if b.Model == "" {
 		b.Model = windshiftModelLabel
 	}
-	b.APIKeySet = b.APIKeyEnv != "" && r.Getenv(b.APIKeyEnv) != ""
+	if r.WindshiftToken != nil {
+		b.APIKeySet = true // the token comes from a WAG, not an env var
+	} else {
+		b.APIKeySet = b.APIKeyEnv != "" && r.Getenv(b.APIKeyEnv) != ""
+	}
 	return b
 }
 
@@ -242,7 +251,7 @@ func (r *Resolver) bindRole(p *roles.Profile, conns map[string]Binding) Binding 
 }
 
 // Client builds the provider client for a ready binding.
-func (r *Resolver) Client(b *Binding) (llm.Client, error) {
+func (r *Resolver) Client(ctx context.Context, b *Binding) (llm.Client, error) {
 	r.defaults()
 	if !b.Ready() {
 		if b.Error != "" {
@@ -251,8 +260,16 @@ func (r *Resolver) Client(b *Binding) (llm.Client, error) {
 		return nil, fmt.Errorf("%s has no usable AI connection", b.Connection)
 	}
 	if b.ProviderType == ProviderWindshift {
+		token := r.Getenv(r.Config.Windshift.TokenEnv)
+		if r.WindshiftToken != nil {
+			t, terr := r.WindshiftToken(ctx, b.Role)
+			if terr != nil {
+				return nil, terr
+			}
+			token = t
+		}
 		// Agentic turns on the server can take minutes.
-		return newWindshiftChat(r.Config.Windshift.URL, r.Getenv(r.Config.Windshift.TokenEnv), 3*r.Timeout), nil
+		return newWindshiftChat(r.Config.Windshift.URL, token, 3*r.Timeout), nil
 	}
 	return llm.NewProviderClient(llm.ConnectionConfig{
 		ProviderType:   llm.ProviderType(b.ProviderType),
@@ -266,7 +283,7 @@ func (r *Resolver) Client(b *Binding) (llm.Client, error) {
 
 // Probe sends the same request as Windshift's admin "Test connection".
 func (r *Resolver) Probe(ctx context.Context, b *Binding) error {
-	c, err := r.Client(b)
+	c, err := r.Client(ctx, b)
 	if err != nil {
 		return err
 	}
@@ -335,6 +352,13 @@ func validate(b *Binding) string {
 
 func (r *Resolver) fetchWindshift(ctx context.Context) ([]WindshiftConnection, error) {
 	token := r.Getenv(r.Config.Windshift.TokenEnv)
+	if r.WindshiftToken != nil {
+		t, err := r.WindshiftToken(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		token = t
+	}
 	if token == "" {
 		return nil, fmt.Errorf("%s is not set", r.Config.Windshift.TokenEnv)
 	}

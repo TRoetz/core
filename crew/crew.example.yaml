@@ -7,6 +7,29 @@ windshift:
   api_path: /api
   mcp_path: /mcp
   token_env: CREW_WINDSHIFT_TOKEN # shared token used by `crew doctor` for connectivity checks
+  # Workload Authorization Grant (WAG-CONTRACT.md): when enabled, each agent
+  # role authenticates against Windshift with a least-privilege access token
+  # minted from a short-lived WAG assertion signed by crew's WiP key
+  # (<state dir>/wag-signing-key.pem) instead of the env tokens above. Env
+  # override: CREW_WAG_ENABLED=1.
+  wag:
+    enabled: false
+
+# AgenticWorkPlatform integration (optional). AWP is a governed agent platform
+# (projects, work items, orchestration runs, approvals) exposing MCP at
+# /mcp. When enabled, `crew awp sync` mirrors the crew's projects into AWP
+# projects and `crew awp push`/`pull` relay work items and run status
+# between Windshift and AWP; the Console exposes the same under /api/awp.
+# Identity goes in the X-Actor-Id/X-Tenant-Id headers, which AWP accepts
+# only where its Auth:DevHeaders option is on (local development);
+# production AWP uses Entra JWT, which this connector does not implement.
+awp:
+  enabled: false
+  url: http://127.0.0.1:5080
+  mcp_path: /mcp
+  actor_id: tommi              # sent as X-Actor-Id; or use actor_env below
+  # actor_env: AWP_ACTOR_ID    # environment variable holding the actor id (wins over actor_id)
+  tenant_id: default           # sent as X-Tenant-Id
 
 listen: 127.0.0.1:8090            # Negotiation Console + Crew API
 
@@ -14,19 +37,22 @@ store:                            # Crew's own operational DB, never Windshift's
   driver: sqlite
   dsn: crew.db
 
-# Projects the crew works on. Each maps a Windshift workspace (key or numeric ID)
-# to a repository; the Console's Workspaces tab shows crew activity per project.
+# Projects the crew works on. Each maps a SOLUTION workspace - the Windshift
+# workspace whose tickets, epics and documents the agents deliver against - to a
+# repository; the Console's Workspaces tab shows crew activity per project.
+# The Windshift core workspace is not a project: it is the workspace that keeps
+# the tickets, epics and documents produced for the platform itself.
 # Without projects, the tab lists every active non-personal workspace.
 projects:
-  - key: windshift-core
-    windshift_workspace: WS
-    repo: https://github.com/TRoetz/core
+  - key: aquarium-shop
+    windshift_workspace: "80"        # numeric Windshift workspace ID
+    repo: http://192.168.10.31:3001/roetzt/AI-Systems-Management-Interface
     default_branch: main
-    path: ./checkouts/windshift-core   # local checkout agent terminals start in (optional)
+    path: ./checkouts/aquarium-shop  # local checkout agent terminals start in (optional)
     commands:
-      build: make build
-      test: go test ./...
-      lint: make lint
+      build: dotnet build AI-Systems-Management-Interface.slnx
+      test: dotnet test AI-Systems-Management-Interface.slnx
+      lint: dotnet format --verify-no-changes
 
 # AI connections. They mirror Windshift's Admin → AI → Connections: the same
 # provider types (anthropic, openai, gemini, openrouter, zai, local, ... from

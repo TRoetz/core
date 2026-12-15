@@ -51,8 +51,11 @@ type Service struct {
 	Team []roles.Profile
 	Dial Dialer
 	// Token returns the bearer token for a role key, falling back to the
-	// console's own token; Token("") is the console's token.
-	Token    func(role string) string
+	// console's own token; Token(ctx, "") is the console's token. Errors
+	// abort the call (fail closed) — with the Workload Authorization Grant
+	// on, a token-endpoint failure must never fall back to a shared
+	// credential.
+	Token    func(ctx context.Context, role string) (string, error)
 	Complete Completer
 	Store    *Store
 	// TurnTimeout bounds one background turn (all agent replies). Default 20m.
@@ -175,7 +178,11 @@ func (s *Service) now() time.Time {
 }
 
 func (s *Service) dial(ctx context.Context, role string) (Conn, error) {
-	return s.Dial(ctx, s.Token(role))
+	token, err := s.Token(ctx, role)
+	if err != nil {
+		return nil, err
+	}
+	return s.Dial(ctx, token)
 }
 
 // Workspaces lists the active shared workspaces the console's token can see.

@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
 	"windshift/internal/repoprep"
 )
@@ -141,20 +140,20 @@ func verifyCheckoutReadable(checkout string, uid, gid int) error {
 	if err != nil {
 		return err
 	}
-	st, ok := info.Sys().(*syscall.Stat_t)
+	stUid, stGid, ok := statOwnerUIDGID(info)
 	if !ok {
-		return nil // non-unix stat: nothing to verify
+		return nil // non-unix platform: POSIX ownership does not apply
 	}
 	mode := info.Mode().Perm()
 	switch {
-	case int(st.Uid) == uid && mode&0o500 == 0o500:
+	case stUid == uid && mode&0o500 == 0o500:
 		return nil
-	case int(st.Gid) == gid && mode&0o050 == 0o050:
+	case stGid == gid && mode&0o050 == 0o050:
 		return nil
 	case mode&0o005 == 0o005:
 		return nil
 	}
-	return fmt.Errorf("checkout %s (uid %d gid %d mode %#o) is unreadable by the agent uid %d and this non-root runner cannot chown it — run the runner as root or relax its umask", checkout, st.Uid, st.Gid, mode, uid)
+	return fmt.Errorf("checkout %s (uid %d gid %d mode %#o) is unreadable by the agent uid %d and this non-root runner cannot chown it — run the runner as root or relax its umask", checkout, stUid, stGid, mode, uid)
 }
 
 func runPush(args []string) error {

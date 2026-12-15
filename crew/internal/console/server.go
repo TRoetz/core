@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"windshift/crew/internal/ai"
+	"windshift/crew/internal/awp"
 	"windshift/crew/internal/harness"
 	"windshift/crew/internal/negotiate"
 	"windshift/crew/internal/projects"
@@ -53,6 +54,9 @@ type Server struct {
 	Negotiate *negotiate.Service
 	// Projects shows the crew per project workspace; nil disables it.
 	Projects *projects.Service
+	// Awp relays work between Windshift and an AgenticWorkPlatform instance;
+	// nil disables the /api/awp endpoints.
+	Awp *awp.Service
 	// Skills is the skill catalog; Harness resolves member harness configs;
 	// Terminals runs member sessions. nil disables the related endpoints.
 	Skills    *skills.Catalog
@@ -92,6 +96,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	s.negotiateRoutes(mux)
 	s.projectRoutes(mux)
+	s.awpRoutes(mux)
+	s.planningRoutes(mux)
 	s.harnessRoutes(mux)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)

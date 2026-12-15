@@ -1666,7 +1666,7 @@ func (s *Server) initialize() error {
 		tokenManager,
 		apiTokenHandler,
 		permService,
-		handlers.OAuthServerConfig{IssuerURL: baseURL, MCPEnabled: cfg.MCPEnabled},
+		handlers.OAuthServerConfig{IssuerURL: baseURL, MCPEnabled: cfg.MCPEnabled, WagEnabled: cfg.WagEnabled, WagRegistrationsPath: cfg.WagRegistrationsPath},
 	)
 
 	// Build route dependencies
@@ -2048,6 +2048,7 @@ func (s *Server) initialize() error {
 	if err := v2.RegisterRoutes(v2.Deps{
 		Mux:                mux,
 		Tokens:             tokenManager,
+		Introspect:         &v2.IntrospectStore{Permissions: permService, Groups: repository.NewGroupRepository(s.db), DB: s.db},
 		SLA:                s.slaEngine,
 		SLACalendars:       services.NewSLACalendarService(s.db, s.slaEngine),
 		SLASettings:        services.NewSLASettingsService(s.db, s.slaEngine),

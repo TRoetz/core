@@ -17,6 +17,7 @@ import (
 	"windshift/crew/internal/config"
 	"windshift/crew/internal/harness"
 	"windshift/crew/internal/terminals"
+	"windshift/crew/internal/wag"
 )
 
 func newAgentCmd(load func() (config.Config, error), cfgPath *string) *cobra.Command {
@@ -44,7 +45,18 @@ Questions and approvals from the agent are asked inline; /cancel dismisses one.`
 			if err != nil {
 				return err
 			}
-			agents, err := newAgentHarness(&cfg, team, filepath.Dir(defaultRoomsFile(*cfgPath)))
+			stateDir := filepath.Dir(defaultRoomsFile(*cfgPath))
+			// Flag-independent: the WiP signing key exists from the first
+			// agent start on (WAG-CONTRACT.md §2).
+			ks, err := wag.EnsureKey(stateDir)
+			if err != nil {
+				return err
+			}
+			prov, err := wagProvider(&cfg, team, ks)
+			if err != nil {
+				return err
+			}
+			agents, err := newAgentHarness(&cfg, team, stateDir, prov)
 			if err != nil {
 				return err
 			}

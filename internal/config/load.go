@@ -115,6 +115,11 @@ func Load(frontend embed.FS, shutdownChan chan os.Signal) Config {
 	}
 	resolvedContextPath = normalizeContextPath(resolvedContextPath)
 
+	resolvedWagRegistrationsPath := strings.TrimSpace(os.Getenv("WINDSHIFT_WAG_REGISTRATIONS"))
+	if resolvedWagRegistrationsPath == "" {
+		resolvedWagRegistrationsPath = "wag-registrations.json"
+	}
+
 	resolvedFormEmbedOrigins := os.Getenv("FORM_EMBED_ORIGINS")
 
 	// Booleans: flag OR env.
@@ -319,6 +324,8 @@ func Load(frontend embed.FS, shutdownChan chan os.Signal) Config {
 		MaxUserStreams:       parseIntEnv("MAX_USER_STREAMS", *maxUserStreams),
 		MaxTemplateSeedItems: parseIntEnv("MAX_TEMPLATE_SEED_ITEMS", *maxTemplateSeedItems),
 		MCPEnabled:           mcpEnabled,
+		WagEnabled:           parseBoolEnv("WINDSHIFT_WAG_ENABLED"),
+		WagRegistrationsPath: resolvedWagRegistrationsPath,
 		RecoverUser:          os.Getenv("RECOVER_USER"),
 
 		MetricsToken: os.Getenv("WINDSHIFT_METRICS_TOKEN"),

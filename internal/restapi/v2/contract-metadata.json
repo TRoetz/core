@@ -2950,6 +2950,24 @@
         ]
       }
     },
+    "/auth/introspect": {
+      "post": {
+        "description": "Resolve a Windshift token to identity, the human behind OAuth-minted agent tokens, and the acting principal's effective permissions and group memberships. RFC 7662-shaped: an unusable token answers active=false rather than an error. Bearer mount only; the caller authenticates with a service PAT carrying the identity:introspect scope and the token to resolve rides in the request body.",
+        "parameters": [],
+        "responses": {
+          "400": {},
+          "401": {},
+          "403": {},
+          "429": {},
+          "500": {},
+          "503": {}
+        },
+        "summary": "Introspect a Windshift token",
+        "tags": [
+          "People"
+        ]
+      }
+    },
     "/catalogs/global-bootstrap": {
       "get": {
         "description": "Load global reference catalogs. Results include only resources visible to the authenticated caller; collections use their documented stable order and bounds.",

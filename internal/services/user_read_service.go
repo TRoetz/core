@@ -81,14 +81,15 @@ func hydrateUser(u *models.User, avatarURL, timezone, language sql.NullString) {
 // and returns a fully hydrated User.
 func scanUserRow(scanner interface{ Scan(dest ...any) error }) (models.User, error) {
 	var u models.User
-	var avatarURL, timezone, language sql.NullString
+	var avatarURL, timezone, language, agentProvenance sql.NullString
 	var agentOwnerUserID sql.NullInt64
 	err := scanner.Scan(&u.ID, &u.Email, &u.Username, &u.FirstName, &u.LastName, &u.IsActive,
-		&avatarURL, &timezone, &language, &u.IsAgent, &agentOwnerUserID, &u.CreatedAt)
+		&avatarURL, &timezone, &language, &u.IsAgent, &agentOwnerUserID, &agentProvenance, &u.CreatedAt)
 	if err != nil {
 		return u, err
 	}
 	hydrateUser(&u, avatarURL, timezone, language)
+	u.AgentProvenance = agentProvenance.String
 	if agentOwnerUserID.Valid {
 		owner := int(agentOwnerUserID.Int64)
 		u.AgentOwnerUserID = &owner
@@ -99,7 +100,7 @@ func scanUserRow(scanner interface{ Scan(dest ...any) error }) (models.User, err
 // List retrieves active users with pagination
 func (s *UserReadService) List(pagination PaginationParams) ([]models.User, int, error) {
 	rows, err := s.db.Query(`
-		SELECT id, email, username, first_name, last_name, is_active, avatar_url, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, created_at
+		SELECT id, email, username, first_name, last_name, is_active, avatar_url, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, agent_provenance, created_at
 		FROM users
 		WHERE is_active = true
 		ORDER BY first_name, last_name
@@ -277,7 +278,7 @@ func (s *UserReadService) GetGroupIDs(userID int) ([]int, error) {
 // ListAll retrieves all active users without pagination.
 func (s *UserReadService) ListAll() ([]models.User, error) {
 	rows, err := s.db.Query(`
-		SELECT id, email, username, first_name, last_name, is_active, avatar_url, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, created_at
+		SELECT id, email, username, first_name, last_name, is_active, avatar_url, timezone, language, COALESCE(is_agent, false), agent_owner_user_id, agent_provenance, created_at
 		FROM users
 		WHERE is_active = true
 		ORDER BY first_name, last_name
@@ -339,7 +340,7 @@ func (s *UserReadService) ListAllowlistedCentralizedServiceUsers(ctx context.Con
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT u.id, u.email, u.username, u.first_name, u.last_name, u.is_active,
 		       u.avatar_url, u.timezone, u.language,
-		       COALESCE(u.is_agent, false), u.agent_owner_user_id, u.created_at
+		       COALESCE(u.is_agent, false), u.agent_owner_user_id, u.agent_provenance, u.created_at
 		FROM users u
 		INNER JOIN global_agent_acting_user_allowlist a ON a.user_id = u.id
 		WHERE COALESCE(u.is_agent, false) = true
@@ -347,7 +348,7 @@ func (s *UserReadService) ListAllowlistedCentralizedServiceUsers(ctx context.Con
 		  AND COALESCE(u.is_active, true) = true
 		  AND (a.workspace_id IS NULL OR a.workspace_id = ?)
 		GROUP BY u.id, u.email, u.username, u.first_name, u.last_name, u.is_active,
-		         u.avatar_url, u.timezone, u.language, u.is_agent, u.agent_owner_user_id, u.created_at
+		         u.avatar_url, u.timezone, u.language, u.is_agent, u.agent_owner_user_id, u.agent_provenance, u.created_at
 		ORDER BY u.first_name, u.last_name, u.username
 	`, workspaceID)
 	if err != nil {

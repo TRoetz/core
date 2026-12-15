@@ -74,6 +74,14 @@ type Config struct {
 	MaxUserStreams       int
 	MaxTemplateSeedItems int
 	MCPEnabled           bool
+	// WagEnabled turns on the Workload Authorization Grant (WAG): the
+	// jwt-bearer grant at /api/oauth/token plus WAG discovery metadata.
+	// Default off — today's behavior, bit for bit (env WINDSHIFT_WAG_ENABLED).
+	WagEnabled bool
+	// WagRegistrationsPath is the WiP registration file read while WAG is on,
+	// hot-reloaded on mtime change (env WINDSHIFT_WAG_REGISTRATIONS; default
+	// wag-registrations.json in the server working dir).
+	WagRegistrationsPath string
 	RecoverUser          string
 
 	// MetricsToken, when non-empty (WINDSHIFT_METRICS_TOKEN), makes GET /metrics

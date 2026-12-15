@@ -8,6 +8,9 @@ package v2
 // request middleware flushes it. AuditService: the application service emits the
 // central audit event with the request actor. AuditExempt: reviewed exemption.
 var auditSpecRegistry = map[string]AuditKind{
+	// Read-only: resolves a token's identity/permissions for a machine caller;
+	// writes nothing, so no central audit event is emitted.
+	"postAuthIntrospect":                                                             AuditExempt,
 	"deleteAdminApiTokensTokenId":                                                    AuditRecorder,
 	"deleteAdminGroupsGroupId":                                                       AuditRecorder,
 	"deleteAdminObjectTranslationsObjectTypeObjectIdFieldLocale":                     AuditRecorder,

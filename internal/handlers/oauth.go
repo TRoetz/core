@@ -85,6 +85,10 @@ type OAuthHandler struct {
 	issuerURL         string
 	mcpResourceURI    string
 	mcpMetadataURI    string
+	// wag holds the Workload Authorization Grant state (registration store +
+	// jti replay cache). Nil while the WAG flag is off, which keeps the
+	// jwt-bearer grant unsupported and the registration file unread.
+	wag *wagContext
 }
 
 // OAuthServerConfig identifies this Windshift deployment on the OAuth wire.
@@ -92,6 +96,15 @@ type OAuthHandler struct {
 type OAuthServerConfig struct {
 	IssuerURL  string
 	MCPEnabled bool
+	// WagEnabled turns on the Workload Authorization Grant (WAG) jwt-bearer
+	// grant (env WINDSHIFT_WAG_ENABLED). Default off: the token endpoint
+	// keeps rejecting urn:ietf:params:oauth:grant-type:jwt-bearer.
+	WagEnabled bool
+	// WagRegistrationsPath is the WiP registration file, hot-reloaded on
+	// mtime change (env WINDSHIFT_WAG_REGISTRATIONS; default
+	// wag-registrations.json in the server working dir). Only read while
+	// WagEnabled.
+	WagRegistrationsPath string
 }
 
 // NewOAuthHandler wires the handler. All deps are required; the routes
@@ -106,6 +119,16 @@ func NewOAuthHandler(db database.Database, ah *AgentHandler, tm *auth.TokenManag
 	}
 	if len(cfg) > 0 {
 		h.configureOAuthServer(cfg[0])
+		if cfg[0].WagEnabled {
+			path := cfg[0].WagRegistrationsPath
+			if strings.TrimSpace(path) == "" {
+				path = "wag-registrations.json"
+			}
+			h.wag = &wagContext{store: newWagStore(path), replay: newWagReplayCache()}
+			// Load the registration file once at startup so a malformed or
+			// missing file is logged immediately; requests hot-reload on mtime.
+			h.wag.store.providers()
+		}
 	}
 	return h
 }
@@ -419,6 +442,8 @@ func (h *OAuthHandler) Token(w http.ResponseWriter, r *http.Request) {
 		h.tokenAuthorizationCode(w, r, params)
 	case "refresh_token":
 		h.tokenRefreshToken(w, r, params)
+	case wagGrantTypeJWTBearer:
+		h.tokenWorkloadAuthzGrant(w, r, params)
 	case "":
 		writeOAuthTokenError(w, http.StatusBadRequest, oauthErrInvalidRequest, "grant_type is required")
 	default:

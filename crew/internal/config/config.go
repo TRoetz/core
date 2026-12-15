@@ -5,8 +5,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,6 +24,16 @@ type Windshift struct {
 	APIPath  string `yaml:"api_path"`
 	MCPPath  string `yaml:"mcp_path"`
 	TokenEnv string `yaml:"token_env"`
+	Wag      Wag    `yaml:"wag"`
+}
+
+// Wag configures the Workload Authorization Grant (WAG-CONTRACT.md §5):
+// when Enabled, every agent role authenticates with a Windshift-minted,
+// least-privilege access token signed by crew's WiP key instead of the env
+// tokens. The CREW_WAG_ENABLED environment variable overrides it (1 on,
+// 0 off).
+type Wag struct {
+	Enabled bool `yaml:"enabled"`
 }
 
 // APIURL returns the REST base URL, e.g. https://ws.example.com/api.
@@ -29,6 +41,23 @@ func (w Windshift) APIURL() string { return strings.TrimRight(w.URL, "/") + w.AP
 
 // MCPURL returns the MCP endpoint, e.g. https://ws.example.com/mcp.
 func (w Windshift) MCPURL() string { return strings.TrimRight(w.URL, "/") + w.MCPPath }
+
+// WagIssuer returns the WiP issuer identifier for this console:
+// http://localhost:<console port>/wip (WAG-CONTRACT.md §2).
+func (c Config) WagIssuer() (string, error) {
+	_, port, err := net.SplitHostPort(c.Listen)
+	if err != nil {
+		return "", fmt.Errorf("listen address %q: %w", c.Listen, err)
+	}
+	return "http://localhost:" + port + "/wip", nil
+}
+
+// StateDir returns crew's state directory: .crew next to crew.yaml, where
+// the negotiation rooms, member overrides, agent state and the WAG signing
+// key live.
+func StateDir(cfgPath string) string {
+	return filepath.Join(filepath.Dir(cfgPath), ".crew")
+}
 
 // Project binds a Windshift workspace to a repository.
 type Project struct {
@@ -141,9 +170,76 @@ type Store struct {
 	DSN    string `yaml:"dsn"`
 }
 
+// Awp connects Crew to an AgenticWorkPlatform (AWP) instance: a governed
+// agent platform (projects, work items, orchestration runs, approvals) that
+// exposes its catalog over MCP. Crew syncs its projects to AWP projects and
+// relays work items and run status between Windshift and AWP. Identity is
+// carried in the X-Actor-Id/X-Tenant-Id headers, which AWP only accepts where
+// its Auth:DevHeaders option is on (local development); production AWP uses
+// Entra JWT, which this connector does not implement.
+type Awp struct {
+	Enabled bool   `yaml:"enabled"`
+	URL     string `yaml:"url"`
+	MCPPath string `yaml:"mcp_path"`
+	ActorID string `yaml:"actor_id"`
+	// ActorEnv optionally names an environment variable holding the actor
+	// id; when set and non-empty it wins over ActorID.
+	ActorEnv string `yaml:"actor_env"`
+	TenantID string `yaml:"tenant_id"`
+	// OrchestratorActorID names the X-Actor-Id used for orchestration calls.
+	// AWP forbids the requester orchestrating their own submitted item, so
+	// this must differ from ActorID; unset falls back to ActorID+"-orchestrator".
+	OrchestratorActorID string `yaml:"orchestrator_actor_id"`
+	// OrchestrateProfile is the agent profile crew assigns the default
+	// delivery package when orchestrating pushed work items; unset means
+	// "developer" (present in the synced crew catalog).
+	OrchestrateProfile string `yaml:"orchestrate_agent_profile"`
+}
+
+// MCPURL returns the AWP MCP endpoint, e.g. http://127.0.0.1:5080/mcp.
+func (a Awp) MCPURL() string { return strings.TrimRight(a.URL, "/") + a.MCPPath }
+
+// Actor returns the X-Actor-Id value.
+func (a Awp) Actor() string {
+	if a.ActorEnv != "" {
+		if v := os.Getenv(a.ActorEnv); v != "" {
+			return v
+		}
+	}
+	return a.ActorID
+}
+
+// Tenant returns the X-Tenant-Id value, defaulting to "default".
+func (a Awp) Tenant() string {
+	if a.TenantID == "" {
+		return "default"
+	}
+	return a.TenantID
+}
+
+// OrchestratorActor returns the X-Actor-Id for orchestration calls: a
+// distinct identity from Actor() so AWP's self-orchestration rule does not
+// 403 the run.
+func (a Awp) OrchestratorActor() string {
+	if a.OrchestratorActorID != "" {
+		return a.OrchestratorActorID
+	}
+	return a.Actor() + "-orchestrator"
+}
+
+// OrchestrateAgentProfile returns the agent profile for crew's default
+// orchestration package, defaulting to "developer".
+func (a Awp) OrchestrateAgentProfile() string {
+	if a.OrchestrateProfile != "" {
+		return a.OrchestrateProfile
+	}
+	return "developer"
+}
+
 // Config is the parsed crew.yaml.
 type Config struct {
 	Windshift Windshift `yaml:"windshift"`
+	Awp       Awp       `yaml:"awp"`
 	Listen    string    `yaml:"listen"`
 	Store     Store     `yaml:"store"`
 	Projects  []Project `yaml:"projects"`
@@ -179,6 +275,7 @@ func Load(path string) (Config, error) {
 	cfg := Default()
 	raw, err := os.ReadFile(path) //nolint:gosec // operator-supplied config path
 	if errors.Is(err, os.ErrNotExist) {
+		cfg.applyWagEnv()
 		verr := cfg.Validate()
 		return cfg, verr
 	}
@@ -188,8 +285,21 @@ func Load(path string) (Config, error) {
 	if err := yaml.Unmarshal(raw, &cfg); err != nil {
 		return cfg, fmt.Errorf("%s: %w", path, err)
 	}
+	cfg.applyWagEnv()
 	verr := cfg.Validate()
 	return cfg, verr
+}
+
+// applyWagEnv applies the CREW_WAG_ENABLED override on top of the YAML: 1
+// enables the Workload Authorization Grant, 0 disables it; any other value
+// leaves the configuration as written.
+func (c *Config) applyWagEnv() {
+	switch os.Getenv("CREW_WAG_ENABLED") {
+	case "1":
+		c.Windshift.Wag.Enabled = true
+	case "0":
+		c.Windshift.Wag.Enabled = false
+	}
 }
 
 // Validate checks the configuration for obvious mistakes.
@@ -214,7 +324,28 @@ func (c *Config) Validate() error {
 	if err := c.validateHarness(); err != nil {
 		return err
 	}
+	if err := c.validateAwp(); err != nil {
+		return err
+	}
 	return c.validateAI()
+}
+
+func (c *Config) validateAwp() error {
+	a := c.Awp
+	if !a.Enabled {
+		return nil
+	}
+	u, err := url.Parse(a.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("awp.url must be an absolute http(s) URL, got %q", a.URL)
+	}
+	if !strings.HasPrefix(a.MCPPath, "/") {
+		return errors.New("awp.mcp_path must start with /")
+	}
+	if a.Actor() == "" {
+		return errors.New("awp.actor_id (or awp.actor_env naming a set variable) is required when awp is enabled")
+	}
+	return nil
 }
 
 func (c *Config) validateHarness() error {

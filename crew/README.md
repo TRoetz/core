@@ -6,13 +6,20 @@ and Crew is an MCP client of it. Crew ships separately from Windshift as its own
 binary, Docker image and `crew/v*` release tags, but lives in this repository so
 it can reuse Windshift's Go packages and Svelte UI components.
 
-The team has twelve roles: Product Owner, Architect, Lead Designer, Designer,
-Lead Developer, Developer, Tester, DevOps, Support and three Database Engineers
-(Snowflake, Power BI, and Integration with SSIS/dbt). Humans negotiate new work
-with the PO, Architect and Lead Designer in the Crew Console. Approved work
-becomes Windshift items, which the delivery roles then pick up. Each role
-works as its own Windshift bot user (`crew-<role>`) with its own token and an
+The team has fifteen roles: Product Owner, Architect, Solution Architect, Software
+Architect, Lead Designer, Lead UI Designer, Designer, Lead Developer, Developer, Tester,
+DevOps, Support and three Database Engineers (Snowflake, Power BI, and Integration with
+SSIS/dbt). Humans negotiate new work with the PO, Architect and Lead Designer in the Crew
+Console. Approved work becomes Windshift items, which the delivery roles then pick up.
+Each role works as its own Windshift bot user (`crew-<role>`) with its own token and an
 allow-listed set of MCP tools.
+
+The three design roles form a recursive chain: the **Solution Architect** breaks a project
+into Epics and writes the high-level design, the **Software Architect** turns each Epic
+into UML, C4, class-breakdown and database-architecture pages, and the **Lead UI
+Designer** designs the interface for each Epic that has one. Each design is a Windshift
+page linked from the Epic, and Epics and Tasks follow a user-story + Gherkin convention
+(see the `crew-epic-design` skill).
 
 > Status: Phase 0 (foundations) is done: the CLI, role profiles, MCP client,
 > `doctor`, console, contract tests and the import boundary. The Negotiate panel
@@ -43,10 +50,11 @@ To run Windshift and Crew together in Docker, see `deploy/crew/docker-compose.ym
 |---|---|
 | `crew version` | Build version (set via ldflags) |
 | `crew roles [--json]` | Enabled roles after `crew.yaml` overrides |
-| `crew doctor [--json]` | Checks the config, `GET /api/version`, the MCP connection, and whether each role token can see the role's tools |
-| `crew serve [--listen] [--rooms-file]` | Crew Console (embedded SPA), `/api/{health,version,roles,ai}`, `/api/negotiate/*` and `/api/projects` |
+| `crew doctor [--json]` | Checks the config, `GET /api/version`, the MCP connection, AWP (when enabled) and whether each role token can see the role's tools |
+| `crew serve [--listen] [--rooms-file]` | Crew Console (embedded SPA), `/api/{health,version,roles,ai}`, `/api/negotiate/*`, `/api/projects` and `/api/awp/*` |
 | `crew agent <role> [--workspace KEY] [--dir PATH] [--thinking]` | Runs a crew member's agent session (harness adaptor, e.g. omp over RPC) in this terminal: type prompts, `/steer`, `/follow`, `/abort`, `/quit`; questions and approvals are asked inline |
 | `crew ai [--json] [--test] [--role]` | Resolved AI connection, provider and model per role; `--test` probes each connection |
+| `crew awp status / projects / sync / push / pull / orchestrate` | AgenticWorkPlatform integration: project sync, work item relay and orchestration (see below) |
 | `crew pack list [--dir]` | Pages in the knowledge pack |
 | `crew pack apply [-w KEY] [--parent-id] [--update] [--dry-run] [--json] [--dir]` | Writes the knowledge pack into a Windshift workspace as pages (idempotent; existing pages are kept unless `--update`) |
 
@@ -156,6 +164,35 @@ replay), `POST /api/terminals/{id}/{input,answer}`.
 To add an adaptor, implement `harness.Adapter` (`crew/internal/harness`) and
 register it in `newAgentHarness` (`crew/cmd/crew/serve.go`).
 
+## AgenticWorkPlatform integration
+
+Crew can integrate with an AgenticWorkPlatform (AWP) instance: a governed
+agent platform with projects, work items, orchestration runs and approvals,
+exposing its catalog over MCP at `/mcp`. Enable it with the `awp:` section in
+`crew.yaml` (see `crew.example.yaml`).
+
+- **Project sync.** `crew awp sync` mirrors the crew's projects (plus
+  Console-assigned workspaces) into AWP projects, matched by name; the
+  mapping is stored in `.crew/awp.json`.
+- **Push.** `crew awp push --workspace <id> [keys…]` creates a governed AWP
+  work item per Windshift item, correlated via `sourceSystemId`
+  (`windshift:<workspace>/<key>`). Already-pushed items are never pushed twice.
+- **Pull.** `crew awp pull --workspace <id> [--comment]` reads the AWP work
+  item and orchestration run state. AWP has no push channel, so this is the
+  relay: with `--comment`, changed states are posted as `[crew:awp]` comments
+  on the Windshift items.
+- **Orchestrate.** `crew awp orchestrate --workspace <id> <key>` runs the
+  pushed item's plan through AWP's orchestrator synchronously (blocks until
+  the run finishes or waits at an approval gate).
+
+The Console exposes the same under `GET /api/awp/status`,
+`GET /api/awp/projects` and `POST /api/awp/{sync,push,pull,orchestrate}`.
+`crew doctor` checks AWP connectivity when the integration is enabled.
+
+Identity is carried in the `X-Actor-Id`/`X-Tenant-Id` headers, which AWP only
+accepts where its `Auth:DevHeaders` option is on (local development);
+production AWP uses Entra JWT, which this connector does not implement.
+
 ## Discussion and design record
 
 Agents discuss in Windshift item comments, never only in Crew. They use
@@ -198,6 +235,7 @@ crew/
   internal/ai/         per-role AI resolution on Windshift's internal/llm
   internal/knowledge/  writes a knowledge pack to Windshift pages over MCP
   internal/mcpclient/  go-sdk MCP client (the only runtime path to Windshift data)
+  internal/awp/        AgenticWorkPlatform connector: project sync + work item relay
   internal/doctor/     environment checks
   internal/console/    HTTP server for the console SPA + Crew API
   internal/skills/     SKILL.md catalog (built-in + team dirs)
