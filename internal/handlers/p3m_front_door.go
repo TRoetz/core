@@ -414,7 +414,7 @@ func (h *P3MHandler) DecideIntake(w http.ResponseWriter, r *http.Request) {
 			targetProjectID = old.TargetProjectID // re-decision after return_info: the project already exists.
 		case in.TargetProjectID != nil:
 			if _, err := h.getProjectRow(r.Context(), *in.TargetProjectID); err != nil {
-				respondNotFound(w, r, "target project not found")
+				respondNotFound(w, r, "target project")
 				return
 			}
 			targetProjectID = in.TargetProjectID // link an existing project (FD-010).

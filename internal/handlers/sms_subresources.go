@@ -119,7 +119,7 @@ func (h *SMSHandler) CreateCommunication(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -159,7 +159,7 @@ func (h *SMSHandler) DeleteCommunication(w http.ResponseWriter, r *http.Request)
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT subject FROM sms_communications WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Communication not found")
+		respondNotFound(w, r, "Communication")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -325,7 +325,7 @@ func (h *SMSHandler) CreatePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -379,7 +379,7 @@ func (h *SMSHandler) UpdatePlan(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+smsPlanColumns+` FROM sms_engagement_plans WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.StakeholderID, &existing.Strategy, &existing.Objective, &existing.Approach, &existing.KeyMessages, &existing.SuccessMeasures, &existing.Frequency, &existing.Channel, &existing.Status, &existing.EntityType, &existing.EntityID, &existing.StartDate, &existing.EndDate, &existing.Notes, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Engagement plan not found")
+		respondNotFound(w, r, "Engagement plan")
 		return
 	}
 	if err != nil {
@@ -476,7 +476,7 @@ func (h *SMSHandler) DeletePlan(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT strategy FROM sms_engagement_plans WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Engagement plan not found")
+		respondNotFound(w, r, "Engagement plan")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -598,7 +598,7 @@ func (h *SMSHandler) CreateIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -638,7 +638,7 @@ func (h *SMSHandler) UpdateIssue(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+smsIssueColumns+` FROM sms_issues WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.StakeholderID, &existing.Kind, &existing.Category, &existing.Title, &existing.Description, &existing.Priority, &existing.Impact, &existing.Likelihood, &existing.Status, &existing.EscalationLevel, &existing.EscalationPath, &existing.Mitigation, &existing.ResolutionNotes, &existing.ResolvedAt, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Issue not found")
+		respondNotFound(w, r, "Issue")
 		return
 	}
 	if err != nil {
@@ -756,7 +756,7 @@ func (h *SMSHandler) EscalateIssue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Issue not found")
+		respondNotFound(w, r, "Issue")
 		return
 	}
 
@@ -782,7 +782,7 @@ func (h *SMSHandler) DeleteIssue(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT title FROM sms_issues WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Issue not found")
+		respondNotFound(w, r, "Issue")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -881,7 +881,7 @@ func (h *SMSHandler) CreateTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -928,7 +928,7 @@ func (h *SMSHandler) UpdateTask(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+smsTaskColumns+` FROM sms_tasks WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.StakeholderID, &existing.Title, &existing.Description, &existing.AssignedToUserID, &existing.DueDate, &existing.Status, &existing.CompletedAt, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Task not found")
+		respondNotFound(w, r, "Task")
 		return
 	}
 	if err != nil {
@@ -1002,7 +1002,7 @@ func (h *SMSHandler) DeleteTask(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT title FROM sms_tasks WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Task not found")
+		respondNotFound(w, r, "Task")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1104,7 +1104,7 @@ func (h *SMSHandler) CreateFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -1143,7 +1143,7 @@ func (h *SMSHandler) UpdateFeedback(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+smsFeedbackColumns+` FROM sms_feedback WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.StakeholderID, &existing.Source, &existing.Category, &existing.Rating, &existing.Body, &existing.ResolutionStatus, &existing.ResolutionNotes, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Feedback not found")
+		respondNotFound(w, r, "Feedback")
 		return
 	}
 	if err != nil {
@@ -1208,7 +1208,7 @@ func (h *SMSHandler) DeleteFeedback(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT category FROM sms_feedback WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Feedback not found")
+		respondNotFound(w, r, "Feedback")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1307,7 +1307,7 @@ func (h *SMSHandler) CreateGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -1346,7 +1346,7 @@ func (h *SMSHandler) UpdateGoal(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+smsGoalColumns+` FROM sms_relationship_goals WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.StakeholderID, &existing.Goal, &existing.Metric, &existing.TargetValue, &existing.CurrentValue, &existing.Status, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Goal not found")
+		respondNotFound(w, r, "Goal")
 		return
 	}
 	if err != nil {
@@ -1406,7 +1406,7 @@ func (h *SMSHandler) DeleteGoal(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT goal FROM sms_relationship_goals WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Goal not found")
+		respondNotFound(w, r, "Goal")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)

@@ -268,7 +268,7 @@ func (h *SRMHandler) UpdateCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "category not found")
+		respondNotFound(w, r, "category")
 		return
 	}
 	var c models.SRMCategory
@@ -297,7 +297,7 @@ func (h *SRMHandler) DeleteCategory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "category not found")
+		respondNotFound(w, r, "category")
 		return
 	}
 	logAuditWithDetails(h.db, r, user, "srm_category_deleted", "srm_category", &id, fmt.Sprintf("%d", id), nil)
@@ -433,7 +433,7 @@ func (h *SRMHandler) GetSegmentationRun(w http.ResponseWriter, r *http.Request) 
 		FROM srm_segmentation_runs r LEFT JOIN srm_categories c ON c.id = r.category_id WHERE r.id = ?`, id).
 		Scan(&run.ID, &run.Scope, &run.CategoryID, &run.CreatedBy, &run.Status, &run.Notes, &run.CreatedAt, &run.ValidatedAt, &run.CategoryName)
 	if err != nil {
-		respondNotFound(w, r, "segmentation run not found")
+		respondNotFound(w, r, "segmentation run")
 		return
 	}
 	results, err := h.loadSegmentationResults(ctx, id)
@@ -510,7 +510,7 @@ func (h *SRMHandler) UpsertSegmentationAnswer(w http.ResponseWriter, r *http.Req
 	var status string
 	err := h.db.QueryRowContext(ctx, `SELECT status FROM srm_segmentation_runs WHERE id = ?`, id).Scan(&status)
 	if err != nil {
-		respondNotFound(w, r, "segmentation run not found")
+		respondNotFound(w, r, "segmentation run")
 		return
 	}
 	if status != models.SRMRunStatusInProgress {
@@ -650,7 +650,7 @@ func (h *SRMHandler) CompleteSegmentationRun(w http.ResponseWriter, r *http.Requ
 	var run models.SRMSegmentationRun
 	err := h.db.QueryRowContext(ctx, `SELECT id, scope, category_id, status FROM srm_segmentation_runs WHERE id = ?`, id).Scan(&run.ID, &run.Scope, &run.CategoryID, &run.Status)
 	if err != nil {
-		respondNotFound(w, r, "segmentation run not found")
+		respondNotFound(w, r, "segmentation run")
 		return
 	}
 	if run.Status != models.SRMRunStatusInProgress {
@@ -877,7 +877,7 @@ func (h *SRMHandler) GetValidationRequest(w http.ResponseWriter, r *http.Request
 		FROM srm_validation_requests v LEFT JOIN srm_suppliers s ON s.id = v.supplier_id WHERE v.id = ?`, id).
 		Scan(&v.ID, &v.RunID, &v.SupplierID, &v.RequestedBy, &v.Status, &v.CycleCount, &v.SignoffMethod, &v.SignedOffBy, &v.SignedOffAt, &v.Comment, &v.CreatedAt, &v.UpdatedAt, &v.SupplierName)
 	if err != nil {
-		respondNotFound(w, r, "validation request not found")
+		respondNotFound(w, r, "validation request")
 		return
 	}
 	rows, err := h.db.QueryContext(ctx, `SELECT id, request_id, run_id, entity_ref, question_code, old_score, new_score, changed_by, reason, created_at FROM srm_scoring_adjustments WHERE request_id = ? ORDER BY created_at`, id)
@@ -928,7 +928,7 @@ func (h *SRMHandler) DecideValidationRequest(w http.ResponseWriter, r *http.Requ
 	var v models.SRMValidationRequest
 	err := h.db.QueryRowContext(ctx, `SELECT id, run_id, supplier_id, status, cycle_count FROM srm_validation_requests WHERE id = ?`, id).Scan(&v.ID, &v.RunID, &v.SupplierID, &v.Status, &v.CycleCount)
 	if err != nil {
-		respondNotFound(w, r, "validation request not found")
+		respondNotFound(w, r, "validation request")
 		return
 	}
 	if v.Status != models.SRMValidationPending {
@@ -946,7 +946,7 @@ func (h *SRMHandler) DecideValidationRequest(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			respondNotFound(w, r, "validation request not found")
+			respondNotFound(w, r, "validation request")
 			return
 		}
 		if _, err := h.db.ExecContext(ctx, `UPDATE srm_segmentation_runs SET status = 'validated', validated_at = ? WHERE id = ?`, now, v.RunID); err != nil {
@@ -990,7 +990,7 @@ func (h *SRMHandler) DecideValidationRequest(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			respondNotFound(w, r, "validation request not found")
+			respondNotFound(w, r, "validation request")
 			return
 		}
 		if _, err := h.db.ExecContext(ctx, `UPDATE srm_segmentation_runs SET status = 'in_progress' WHERE id = ?`, v.RunID); err != nil {
@@ -1004,7 +1004,7 @@ func (h *SRMHandler) DecideValidationRequest(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
-			respondNotFound(w, r, "validation request not found")
+			respondNotFound(w, r, "validation request")
 			return
 		}
 	default:

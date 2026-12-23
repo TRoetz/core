@@ -269,7 +269,7 @@ func (h *SMSHandler) GetNotificationCampaign(w http.ResponseWriter, r *http.Requ
 	ctx := r.Context()
 	campaign, err := h.smsCampaignCoverage(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification campaign not found")
+		respondNotFound(w, r, "Notification campaign")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -359,7 +359,7 @@ func (h *SMSHandler) UpdateNotificationCampaign(w http.ResponseWriter, r *http.R
 	ctx := r.Context()
 	existing, err := scanSMSCampaign(h.db.QueryRowContext(ctx, `SELECT `+smsCampaignColumns+` FROM sms_notification_campaigns c WHERE c.id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification campaign not found")
+		respondNotFound(w, r, "Notification campaign")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -458,7 +458,7 @@ func (h *SMSHandler) DeleteNotificationCampaign(w http.ResponseWriter, r *http.R
 	var title string
 	err := h.db.QueryRowContext(ctx, `SELECT title FROM sms_notification_campaigns WHERE id = ?`, id).Scan(&title)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification campaign not found")
+		respondNotFound(w, r, "Notification campaign")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -490,7 +490,7 @@ func (h *SMSHandler) ListCampaignTargets(w http.ResponseWriter, r *http.Request)
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM sms_notification_campaigns WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification campaign not found")
+		respondNotFound(w, r, "Notification campaign")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -547,7 +547,7 @@ func (h *SMSHandler) AddCampaignTarget(w http.ResponseWriter, r *http.Request) {
 	var nodeName string
 	err := h.db.QueryRowContext(ctx, `SELECT name FROM sms_nodes WHERE id = ?`, in.NodeID).Scan(&nodeName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -593,7 +593,7 @@ func (h *SMSHandler) RemoveCampaignTarget(w http.ResponseWriter, r *http.Request
 	var nodeName string
 	err := h.db.QueryRowContext(ctx, `SELECT nd.name FROM sms_campaign_targets t JOIN sms_nodes nd ON nd.id = t.node_id WHERE t.id = ?`, tid).Scan(&nodeName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Campaign target not found")
+		respondNotFound(w, r, "Campaign target")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -628,7 +628,7 @@ func (h *SMSHandler) GenerateCampaignAudience(w http.ResponseWriter, r *http.Req
 	var dueBy *time.Time
 	err := h.db.QueryRowContext(ctx, `SELECT title, channel, due_by FROM sms_notification_campaigns WHERE id = ?`, id).Scan(&title, &channel, &dueBy)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification campaign not found")
+		respondNotFound(w, r, "Notification campaign")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -783,7 +783,7 @@ func (h *SMSHandler) ListCampaignNotifications(w http.ResponseWriter, r *http.Re
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM sms_notification_campaigns WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification campaign not found")
+		respondNotFound(w, r, "Notification campaign")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -845,7 +845,7 @@ func (h *SMSHandler) UpdateNotification(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	existing, err := scanSMSNotification(h.db.QueryRowContext(ctx, `SELECT `+smsNotificationColumns+` FROM sms_notifications n WHERE n.id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Notification not found")
+		respondNotFound(w, r, "Notification")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -870,7 +870,7 @@ func (h *SMSHandler) UpdateNotification(w http.ResponseWriter, r *http.Request) 
 		respondInternalError(w, r, err)
 		return
 	} else if notFound {
-		respondNotFound(w, r, "Notification not found")
+		respondNotFound(w, r, "Notification")
 		return
 	}
 	if err := tx.Commit(); err != nil {

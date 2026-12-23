@@ -140,7 +140,7 @@ func (h *SMSHandler) smsValidateEntityLink(w http.ResponseWriter, r *http.Reques
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ?`, entityID).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "P3M "+entityType+" not found")
+		respondNotFound(w, r, "P3M "+entityType)
 		return false
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -318,7 +318,7 @@ func (h *SMSHandler) UpdateNodeKind(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	existing, err := scanSMSNodeKind(h.db.QueryRowContext(ctx, `SELECT `+smsNodeKindColumns+` FROM sms_node_kinds WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind not found")
+		respondNotFound(w, r, "Node kind")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -386,7 +386,7 @@ func (h *SMSHandler) DeleteNodeKind(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	existing, err := scanSMSNodeKind(h.db.QueryRowContext(ctx, `SELECT `+smsNodeKindColumns+` FROM sms_node_kinds WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind not found")
+		respondNotFound(w, r, "Node kind")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -439,7 +439,7 @@ func (h *SMSHandler) ListNodeKindRoles(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM sms_node_kinds WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind not found")
+		respondNotFound(w, r, "Node kind")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -497,7 +497,7 @@ func (h *SMSHandler) AddNodeKindRole(w http.ResponseWriter, r *http.Request) {
 	var kindLabel string
 	err := h.db.QueryRowContext(ctx, `SELECT label FROM sms_node_kinds WHERE id = ?`, id).Scan(&kindLabel)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind not found")
+		respondNotFound(w, r, "Node kind")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -551,7 +551,7 @@ func (h *SMSHandler) UpdateNodeKindRole(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	existing, err := scanSMSNodeKindRole(h.db.QueryRowContext(ctx, `SELECT `+smsNodeKindRoleColumns+` FROM sms_node_kind_roles WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind role not found")
+		respondNotFound(w, r, "Node kind role")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -590,7 +590,7 @@ func (h *SMSHandler) DeleteNodeKindRole(w http.ResponseWriter, r *http.Request) 
 	ctx := r.Context()
 	existing, err := scanSMSNodeKindRole(h.db.QueryRowContext(ctx, `SELECT `+smsNodeKindRoleColumns+` FROM sms_node_kind_roles WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind role not found")
+		respondNotFound(w, r, "Node kind role")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -723,7 +723,7 @@ func (h *SMSHandler) CreateNode(w http.ResponseWriter, r *http.Request) {
 	var kindKey string
 	err := h.db.QueryRowContext(ctx, `SELECT key FROM sms_node_kinds WHERE id = ?`, in.KindID).Scan(&kindKey)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node kind not found")
+		respondNotFound(w, r, "Node kind")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -781,7 +781,7 @@ func (h *SMSHandler) GetNode(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := h.smsGetNode(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -822,7 +822,7 @@ func (h *SMSHandler) UpdateNode(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	existing, err := scanSMSNode(h.db.QueryRowContext(ctx, `SELECT `+smsNodeColumns+` FROM sms_nodes n WHERE n.id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -844,7 +844,7 @@ func (h *SMSHandler) UpdateNode(w http.ResponseWriter, r *http.Request) {
 		var n int
 		err := h.db.QueryRowContext(ctx, `SELECT 1 FROM sms_node_kinds WHERE id = ?`, newKindID).Scan(&n)
 		if isNotFound(err) {
-			respondNotFound(w, r, "Node kind not found")
+			respondNotFound(w, r, "Node kind")
 			return
 		} else if err != nil {
 			respondInternalError(w, r, err)
@@ -972,7 +972,7 @@ func (h *SMSHandler) DeleteNode(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(ctx, `SELECT name FROM sms_nodes WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1004,7 +1004,7 @@ func (h *SMSHandler) ListNodeMembers(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM sms_nodes WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1060,7 +1060,7 @@ func (h *SMSHandler) AddNodeMember(w http.ResponseWriter, r *http.Request) {
 	var sName string
 	err := h.db.QueryRowContext(ctx, `SELECT name FROM sms_stakeholders WHERE id = ?`, in.StakeholderID).Scan(&sName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1069,7 +1069,7 @@ func (h *SMSHandler) AddNodeMember(w http.ResponseWriter, r *http.Request) {
 	var kindID int
 	err = h.db.QueryRowContext(ctx, `SELECT kind_id FROM sms_nodes WHERE id = ?`, id).Scan(&kindID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1160,7 +1160,7 @@ func (h *SMSHandler) RemoveNodeMember(w http.ResponseWriter, r *http.Request) {
 	var sName string
 	err := h.db.QueryRowContext(ctx, `SELECT s.name FROM sms_node_members m JOIN sms_stakeholders s ON s.id = m.stakeholder_id WHERE m.id = ?`, mid).Scan(&sName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node member not found")
+		respondNotFound(w, r, "Node member")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)

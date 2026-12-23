@@ -430,7 +430,7 @@ func (h *SRMHandler) GetSupplier(w http.ResponseWriter, r *http.Request) {
 
 	supplier, err := h.getSRMSupplier(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {
@@ -472,7 +472,7 @@ func (h *SRMHandler) UpdateSupplier(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := h.getSRMSupplier(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {
@@ -560,7 +560,7 @@ func (h *SRMHandler) DeleteSupplier(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := h.getSRMSupplier(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {
@@ -574,7 +574,7 @@ func (h *SRMHandler) DeleteSupplier(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	h.srmLogGateTransition(r, user, id, "srm_supplier_deleted", existing.RelationshipState, "-", "")
@@ -676,7 +676,7 @@ func (h *SRMHandler) UpdateSupplierContact(w http.ResponseWriter, r *http.Reques
 		FROM srm_supplier_contacts WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.SupplierID, &existing.FullName, &existing.RoleTitle, &existing.Email, &existing.Phone, &existing.IsPrimary, &existing.CreatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Contact not found")
+		respondNotFound(w, r, "Contact")
 		return
 	}
 	if err != nil {
@@ -736,7 +736,7 @@ func (h *SRMHandler) DeleteSupplierContact(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Contact not found")
+		respondNotFound(w, r, "Contact")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -990,7 +990,7 @@ func (h *SRMHandler) GetContract(w http.ResponseWriter, r *http.Request) {
 
 	contract, err := h.getSRMContract(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 	if err != nil {
@@ -1231,7 +1231,7 @@ func (h *SRMHandler) UpdateContract(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := h.getSRMContract(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 	if err != nil {
@@ -1337,7 +1337,7 @@ func (h *SRMHandler) DeleteContract(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := h.getSRMContract(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 	if err != nil {
@@ -1351,7 +1351,7 @@ func (h *SRMHandler) DeleteContract(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 	h.srmLogGateTransition(r, user, existing.SupplierID, "srm_contract_deleted", "-", "-", existing.ContractNumber)
@@ -1429,7 +1429,7 @@ func (h *SRMHandler) RemoveContractAssignment(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Assignment not found")
+		respondNotFound(w, r, "Assignment")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1527,7 +1527,7 @@ func (h *SRMHandler) ListContractDocuments(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if exists == 0 {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 
@@ -1581,7 +1581,7 @@ func (h *SRMHandler) AddContractDocument(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if exists == 0 {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 
@@ -1622,7 +1622,7 @@ func (h *SRMHandler) DeleteContractDocument(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Document not found")
+		respondNotFound(w, r, "Document")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1644,7 +1644,7 @@ func (h *SRMHandler) ListExtractions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if exists == 0 {
-		respondNotFound(w, r, "Document not found")
+		respondNotFound(w, r, "Document")
 		return
 	}
 
@@ -1693,7 +1693,7 @@ func (h *SRMHandler) ReviewClauseExtraction(w http.ResponseWriter, r *http.Reque
 		FROM srm_clause_extractions WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.DocumentID, &existing.FieldName, &existing.ProposedValue, &existing.Confidence, &existing.Status, &existing.ReviewedBy, &existing.ReviewedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Extraction not found")
+		respondNotFound(w, r, "Extraction")
 		return
 	}
 	if err != nil {
@@ -1756,7 +1756,7 @@ func (h *SRMHandler) CreateManagementPlan(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if exists == 0 {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 
@@ -1804,7 +1804,7 @@ func (h *SRMHandler) GetSupplierGates(w http.ResponseWriter, r *http.Request) {
 
 	supplier, err := h.getSRMSupplier(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {
@@ -1831,7 +1831,7 @@ func (h *SRMHandler) AdvanceGate(w http.ResponseWriter, r *http.Request) {
 
 	supplier, err := h.getSRMSupplier(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {
@@ -1900,7 +1900,7 @@ func (h *SRMHandler) DowngradeGate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	supplier, err := h.getSRMSupplier(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {
@@ -1956,7 +1956,7 @@ func (h *SRMHandler) CloseSupplier(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	supplier, err := h.getSRMSupplier(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if err != nil {

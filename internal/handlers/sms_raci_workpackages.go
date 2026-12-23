@@ -54,7 +54,7 @@ func (h *SMSHandler) smsValidateP3MEntity(ctx context.Context, w http.ResponseWr
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ?`, entityID).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "P3M "+entityType+" not found")
+		respondNotFound(w, r, "P3M "+entityType)
 		return false
 	}
 	if err != nil {
@@ -149,7 +149,7 @@ func (h *SMSHandler) GetRaci(w http.ResponseWriter, r *http.Request) {
 
 	m, err := scanSMSRaci(h.db.QueryRowContext(ctx, `SELECT `+smsRaciColumns+` FROM sms_racis WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 	if err != nil {
@@ -244,7 +244,7 @@ func (h *SMSHandler) UpdateRaci(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m, err := scanSMSRaci(h.db.QueryRowContext(ctx, `SELECT `+smsRaciColumns+` FROM sms_racis WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 	if err != nil {
@@ -320,7 +320,7 @@ func (h *SMSHandler) DeleteRaci(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	m, err := scanSMSRaci(h.db.QueryRowContext(ctx, `SELECT `+smsRaciColumns+` FROM sms_racis WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 	if err != nil {
@@ -371,7 +371,7 @@ func (h *SMSHandler) SaveRaciAssignments(w http.ResponseWriter, r *http.Request)
 	var raciID int
 	err := h.db.QueryRowContext(ctx, `SELECT id FROM sms_racis WHERE id = ?`, id).Scan(&raciID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 	if err != nil {
@@ -434,14 +434,14 @@ func (h *SMSHandler) SaveRaciAssignments(w http.ResponseWriter, r *http.Request)
 				return
 			}
 			if !exists {
-				respondNotFound(w, r, "stakeholder not found")
+				respondNotFound(w, r, "stakeholder")
 				return
 			}
 		} else if a.UserID != nil {
 			var n int
 			err := h.db.QueryRowContext(ctx, `SELECT 1 FROM users WHERE id = ?`, *a.UserID).Scan(&n)
 			if isNotFound(err) {
-				respondNotFound(w, r, "user not found")
+				respondNotFound(w, r, "user")
 				return
 			}
 			if err != nil {
@@ -553,7 +553,7 @@ func (h *SMSHandler) GetWorkPackage(w http.ResponseWriter, r *http.Request) {
 
 	wp, err := h.smsWorkPackageByID(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Work package not found")
+		respondNotFound(w, r, "Work package")
 		return
 	}
 	if err != nil {
@@ -653,7 +653,7 @@ func (h *SMSHandler) CreateWorkPackage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !exists {
-			respondNotFound(w, r, "contractor stakeholder not found")
+			respondNotFound(w, r, "contractor stakeholder")
 			return
 		}
 	}
@@ -723,7 +723,7 @@ func (h *SMSHandler) UpdateWorkPackage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	wp, err := h.smsWorkPackageByID(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Work package not found")
+		respondNotFound(w, r, "Work package")
 		return
 	}
 	if err != nil {
@@ -773,7 +773,7 @@ func (h *SMSHandler) UpdateWorkPackage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !exists {
-			respondNotFound(w, r, "contractor stakeholder not found")
+			respondNotFound(w, r, "contractor stakeholder")
 			return
 		}
 	}
@@ -845,7 +845,7 @@ func (h *SMSHandler) DeleteWorkPackage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	wp, err := h.smsWorkPackageByID(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Work package not found")
+		respondNotFound(w, r, "Work package")
 		return
 	}
 	if err != nil {
@@ -888,7 +888,7 @@ func (h *SMSHandler) AddWorkPackageNode(w http.ResponseWriter, r *http.Request) 
 	var wpID int
 	err := h.db.QueryRowContext(ctx, `SELECT id FROM sms_work_packages WHERE id = ?`, id).Scan(&wpID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Work package not found")
+		respondNotFound(w, r, "Work package")
 		return
 	}
 	if err != nil {
@@ -899,7 +899,7 @@ func (h *SMSHandler) AddWorkPackageNode(w http.ResponseWriter, r *http.Request) 
 	var n int
 	err = h.db.QueryRowContext(ctx, `SELECT 1 FROM sms_nodes WHERE id = ?`, in.NodeID).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Node not found")
+		respondNotFound(w, r, "Node")
 		return
 	}
 	if err != nil {
@@ -955,7 +955,7 @@ func (h *SMSHandler) RemoveWorkPackageNode(w http.ResponseWriter, r *http.Reques
 	var wpID int
 	err := h.db.QueryRowContext(ctx, `SELECT work_package_id FROM sms_work_package_nodes WHERE id = ?`, linkID).Scan(&wpID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Work package node link not found")
+		respondNotFound(w, r, "Work package node link")
 		return
 	}
 	if err != nil {

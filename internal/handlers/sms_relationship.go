@@ -101,7 +101,7 @@ func (h *SMSHandler) CreateCommitment(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var exists int
 	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sms_stakeholders WHERE id = ?`, id).Scan(&exists); err != nil || exists == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -140,7 +140,7 @@ func (h *SMSHandler) UpdateCommitment(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := scanSMSCommitment(h.db.QueryRowContext(ctx, `SELECT `+smsCommitmentColumns+` FROM sms_commitments WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Commitment not found")
+		respondNotFound(w, r, "Commitment")
 		return
 	}
 	if err != nil {
@@ -211,7 +211,7 @@ func (h *SMSHandler) DeleteCommitment(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT title FROM sms_commitments WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Commitment not found")
+		respondNotFound(w, r, "Commitment")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -245,7 +245,7 @@ func (h *SMSHandler) EscalateCommitment(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Commitment not found")
+		respondNotFound(w, r, "Commitment")
 		return
 	}
 
@@ -372,7 +372,7 @@ func (h *SMSHandler) CreateGrievance(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var exists int
 	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sms_stakeholders WHERE id = ?`, id).Scan(&exists); err != nil || exists == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -412,7 +412,7 @@ func (h *SMSHandler) UpdateGrievance(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := scanSMSGrievance(h.db.QueryRowContext(ctx, `SELECT `+smsGrievanceColumns+` FROM sms_grievances WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Grievance not found")
+		respondNotFound(w, r, "Grievance")
 		return
 	}
 	if err != nil {
@@ -498,7 +498,7 @@ func (h *SMSHandler) DeleteGrievance(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT title FROM sms_grievances WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Grievance not found")
+		respondNotFound(w, r, "Grievance")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -532,7 +532,7 @@ func (h *SMSHandler) EscalateGrievance(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Grievance not found")
+		respondNotFound(w, r, "Grievance")
 		return
 	}
 
@@ -626,7 +626,7 @@ func (h *SMSHandler) CreateDecision(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var exists int
 	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sms_stakeholders WHERE id = ?`, id).Scan(&exists); err != nil || exists == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -663,7 +663,7 @@ func (h *SMSHandler) DeleteDecision(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT title FROM sms_decisions WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Decision not found")
+		respondNotFound(w, r, "Decision")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -832,7 +832,7 @@ func (h *SMSHandler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	existing, err := scanSMSGroup(h.db.QueryRowContext(ctx, `SELECT `+smsGroupColumns+` FROM sms_stakeholder_groups WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Group not found")
+		respondNotFound(w, r, "Group")
 		return
 	}
 	if err != nil {
@@ -883,7 +883,7 @@ func (h *SMSHandler) DeleteGroup(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT name FROM sms_stakeholder_groups WHERE id = ?`, id).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Group not found")
+		respondNotFound(w, r, "Group")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -924,7 +924,7 @@ func (h *SMSHandler) AddGroupMember(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var exists int
 	if err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sms_stakeholders WHERE id = ?`, in.StakeholderID).Scan(&exists); err != nil || exists == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -965,7 +965,7 @@ func (h *SMSHandler) RemoveGroupMember(w http.ResponseWriter, r *http.Request) {
 	var name string
 	err := h.db.QueryRowContext(r.Context(), `SELECT s.name FROM sms_stakeholders s WHERE s.id = ?`, sid).Scan(&name)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Membership not found")
+		respondNotFound(w, r, "Membership")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1060,7 +1060,7 @@ func (h *SMSHandler) CreateLink(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !exists {
-			respondNotFound(w, r, "Stakeholder not found")
+			respondNotFound(w, r, "Stakeholder")
 			return
 		}
 	}
@@ -1110,7 +1110,7 @@ func (h *SMSHandler) DeleteLink(w http.ResponseWriter, r *http.Request) {
 	var src, tgt int
 	err := h.db.QueryRowContext(r.Context(), `SELECT source_id, target_id FROM sms_stakeholder_links WHERE id = ?`, id).Scan(&src, &tgt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Link not found")
+		respondNotFound(w, r, "Link")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1215,7 +1215,7 @@ func (h *SMSHandler) CreateTransfer(w http.ResponseWriter, r *http.Request) {
 	var existing models.SMSStakeholder
 	err := h.db.QueryRowContext(ctx, `SELECT id, owner_user_id FROM sms_stakeholders WHERE id = ?`, id).Scan(&existing.ID, &existing.OwnerUserID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	if err != nil {
@@ -1275,7 +1275,7 @@ func (h *SMSHandler) UpdateTransfer(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := scanSMSTransfer(h.db.QueryRowContext(ctx, `SELECT `+smsTransferColumns+` FROM sms_ownership_transfers WHERE id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Transfer not found")
+		respondNotFound(w, r, "Transfer")
 		return
 	}
 	if err != nil {

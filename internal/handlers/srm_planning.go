@@ -172,7 +172,7 @@ func (h *SRMHandler) CreateValueProposition(w http.ResponseWriter, r *http.Reque
 	}
 	ctx := r.Context()
 	if !h.srmSupplierExists(ctx, in.SupplierID) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 
@@ -233,7 +233,7 @@ func (h *SRMHandler) UpdateValueProposition(w http.ResponseWriter, r *http.Reque
 	ctx := r.Context()
 	existing, err := h.getSRMValueProp(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Value proposition not found")
+		respondNotFound(w, r, "Value proposition")
 		return
 	}
 	if err != nil {
@@ -336,7 +336,7 @@ func (h *SRMHandler) DeleteValueProposition(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Value proposition not found")
+		respondNotFound(w, r, "Value proposition")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -461,7 +461,7 @@ func (h *SRMHandler) UpdateStakeholder(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+srmStakeholderColumns+` FROM srm_stakeholders WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.FullName, &existing.Email, &existing.Organization, &existing.JobTitle, &existing.BusinessArea, &existing.IsExternal, &existing.SupplierID, &existing.CreatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	if err != nil {
@@ -532,7 +532,7 @@ func (h *SRMHandler) DeleteStakeholder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -741,7 +741,7 @@ func (h *SRMHandler) CreateEntityStakeholder(w http.ResponseWriter, r *http.Requ
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_stakeholders WHERE id = ?`, in.StakeholderID).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -781,7 +781,7 @@ func (h *SRMHandler) UpdateEntityStakeholder(w http.ResponseWriter, r *http.Requ
 	err := h.db.QueryRowContext(ctx, `SELECT `+srmEntityStakeholderColumns+` FROM srm_entity_stakeholders WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.StakeholderID, &existing.EntityType, &existing.EntityID, &existing.RoleDescription, &existing.PowerScore, &existing.InterestScore, &existing.SupportBand, &existing.SentimentScore, &existing.LegitimacyScore, &existing.UrgencyScore, &existing.CurrentEngagement, &existing.TargetEngagement, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Entity stakeholder not found")
+		respondNotFound(w, r, "Entity stakeholder")
 		return
 	}
 	if err != nil {
@@ -875,7 +875,7 @@ func (h *SRMHandler) DeleteEntityStakeholder(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Entity stakeholder not found")
+		respondNotFound(w, r, "Entity stakeholder")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -903,7 +903,7 @@ func (h *SRMHandler) GetCommsPlan(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+srmCommsPlanColumns+` FROM srm_communications_plans WHERE supplier_id = ?`, id).
 		Scan(&p.ID, &p.SupplierID, &p.Scope, &p.IsComplete, &p.CreatedAt, &p.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Communications plan not found")
+		respondNotFound(w, r, "Communications plan")
 		return
 	}
 	if err != nil {
@@ -957,7 +957,7 @@ func (h *SRMHandler) UpsertCommsPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if !h.srmSupplierExists(ctx, id) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 
@@ -1020,7 +1020,7 @@ func (h *SRMHandler) ListCommsMessages(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := h.db.QueryRowContext(r.Context(), `SELECT 1 FROM srm_communications_plans WHERE id = ?`, id).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "Communications plan not found")
+		respondNotFound(w, r, "Communications plan")
 		return
 	}
 
@@ -1080,12 +1080,12 @@ func (h *SRMHandler) AddCommsMessage(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_communications_plans WHERE id = ?`, id).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "Communications plan not found")
+		respondNotFound(w, r, "Communications plan")
 		return
 	}
 	err = h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_stakeholders WHERE id = ?`, in.StakeholderID).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
@@ -1125,7 +1125,7 @@ func (h *SRMHandler) UpdateCommsMessage(w http.ResponseWriter, r *http.Request) 
 	err := h.db.QueryRowContext(ctx, `SELECT id, plan_id, stakeholder_id, communication_message, method, frequency, communicator_id, signed_off, signed_off_by, signed_off_at, created_at FROM srm_comms_messages WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.PlanID, &existing.StakeholderID, &existing.CommunicationMessage, &existing.Method, &existing.Frequency, &existing.CommunicatorID, &existing.SignedOff, &existing.SignedOffBy, &existing.SignedOffAt, &existing.CreatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Comms message not found")
+		respondNotFound(w, r, "Comms message")
 		return
 	}
 	if err != nil {
@@ -1189,7 +1189,7 @@ func (h *SRMHandler) DeleteCommsMessage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Comms message not found")
+		respondNotFound(w, r, "Comms message")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1256,7 +1256,7 @@ func (h *SRMHandler) GetRaciMatrix(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, "SELECT "+qualifyColumns("rc", srmRaciColumns)+`, s.company_name AS supplier_name FROM srm_racis rc JOIN srm_suppliers s ON s.id = rc.supplier_id WHERE rc.supplier_id = ? ORDER BY rc.version DESC LIMIT 1`, id).
 		Scan(&m.ID, &m.SupplierID, &m.Version, &m.Status, &m.CreatedBy, &m.AgreedAt, &m.LastReviewedAt, &m.CreatedAt, &m.SupplierName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 	if err != nil {
@@ -1300,7 +1300,7 @@ func (h *SRMHandler) CreateRaciVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	if !h.srmSupplierExists(ctx, id) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 
@@ -1400,7 +1400,7 @@ func (h *SRMHandler) UpdateRaciStatus(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+srmRaciColumns+` FROM srm_racis WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.SupplierID, &existing.Version, &existing.Status, &existing.CreatedBy, &existing.AgreedAt, &existing.LastReviewedAt, &existing.CreatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 	if err != nil {
@@ -1472,7 +1472,7 @@ func (h *SRMHandler) UpsertRaciAssignment(w http.ResponseWriter, r *http.Request
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_racis WHERE id = ?`, id).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "RACI matrix not found")
+		respondNotFound(w, r, "RACI matrix")
 		return
 	}
 
@@ -1525,7 +1525,7 @@ func (h *SRMHandler) DeleteRaciAssignment(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "RACI assignment not found")
+		respondNotFound(w, r, "RACI assignment")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1747,13 +1747,13 @@ func (h *SRMHandler) CreateMeeting(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	if !h.srmSupplierExists(ctx, in.SupplierID) {
-		respondNotFound(w, r, "Supplier not found")
+		respondNotFound(w, r, "Supplier")
 		return
 	}
 	if in.ContractID != nil {
 		supplierID, err := h.srmContractSupplier(ctx, *in.ContractID)
 		if isNotFound(err) {
-			respondNotFound(w, r, "Contract not found")
+			respondNotFound(w, r, "Contract")
 			return
 		}
 		if err != nil {
@@ -1814,7 +1814,7 @@ func (h *SRMHandler) GetMeeting(w http.ResponseWriter, r *http.Request) {
 
 	m, err := scanSRMMeeting(h.db.QueryRowContext(ctx, "SELECT "+qualifyColumns("mt", srmMeetingColumns)+`, s.company_name AS supplier_name FROM srm_meetings mt JOIN srm_suppliers s ON s.id = mt.supplier_id WHERE mt.id = ?`, id))
 	if isNotFound(err) {
-		respondNotFound(w, r, "Meeting not found")
+		respondNotFound(w, r, "Meeting")
 		return
 	}
 	if err != nil {
@@ -1854,7 +1854,7 @@ func (h *SRMHandler) UpdateMeeting(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+srmMeetingColumns+` FROM srm_meetings WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.MeetingType, &existing.SupplierID, &existing.ContractID, &existing.OrganizerID, &existing.ScheduledAt, &existing.Location, &existingAgendaJSON, &existingOutcomesJSON, &existing.MinutesText, &existing.Status, &existing.CreatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Meeting not found")
+		respondNotFound(w, r, "Meeting")
 		return
 	}
 	if err != nil {
@@ -1957,7 +1957,7 @@ func (h *SRMHandler) DeleteMeeting(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Meeting not found")
+		respondNotFound(w, r, "Meeting")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1995,7 +1995,7 @@ func (h *SRMHandler) AddMeetingAttendee(w http.ResponseWriter, r *http.Request) 
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_meetings WHERE id = ?`, id).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "Meeting not found")
+		respondNotFound(w, r, "Meeting")
 		return
 	}
 
@@ -2040,7 +2040,7 @@ func (h *SRMHandler) RemoveMeetingAttendee(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Meeting attendee not found")
+		respondNotFound(w, r, "Meeting attendee")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -2082,7 +2082,7 @@ func (h *SRMHandler) AddMeetingAction(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_meetings WHERE id = ?`, id).Scan(&n)
 	if err != nil || n == 0 {
-		respondNotFound(w, r, "Meeting not found")
+		respondNotFound(w, r, "Meeting")
 		return
 	}
 
@@ -2119,7 +2119,7 @@ func (h *SRMHandler) UpdateMeetingAction(w http.ResponseWriter, r *http.Request)
 	err := h.db.QueryRowContext(ctx, `SELECT id, meeting_id, agenda_item_no, kind, text, owner_id, due_date, status FROM srm_meeting_actions WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.MeetingID, &existing.AgendaItemNo, &existing.Kind, &existing.Text, &existing.OwnerID, &existing.DueDate, &existing.Status)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Meeting action not found")
+		respondNotFound(w, r, "Meeting action")
 		return
 	}
 	if err != nil {
@@ -2356,7 +2356,7 @@ func (h *SRMHandler) CreateJbp(w http.ResponseWriter, r *http.Request) {
 
 	supplierID, err := h.srmContractSupplier(ctx, in.ContractID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Contract not found")
+		respondNotFound(w, r, "Contract")
 		return
 	}
 	if err != nil {
@@ -2471,7 +2471,7 @@ func (h *SRMHandler) GetJbp(w http.ResponseWriter, r *http.Request) {
 	}
 	j, err := h.getSRMJbp(r.Context(), id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "JBP not found")
+		respondNotFound(w, r, "JBP")
 		return
 	}
 	if err != nil {
@@ -2498,7 +2498,7 @@ func (h *SRMHandler) UpdateJbp(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT `+srmJbpColumns+` FROM srm_jbps WHERE id = ?`, id).
 		Scan(&existing.ID, &existing.ContractID, &existing.SupplierID, &existing.Version, &existing.Status, &existing.Purpose, &existing.Vision, &existing.Scope, &existing.GovernanceModel, &existing.ReviewCycleMonths, &existingCharterJSON, &existing.ContractSummary, &existing.SpendSummary, &existing.PerformanceNotes, &existing.RiskActionPlan, &existing.RelationshipDevelopment, &existingOpportunitiesJSON, &existing.AgencyRepName, &existing.AgencyRepRole, &existing.AgencySignedAt, &existing.SupplierRepName, &existing.SupplierRepRole, &existing.SupplierSignedAt, &existing.CreatedAt, &existing.UpdatedAt)
 	if isNotFound(err) {
-		respondNotFound(w, r, "JBP not found")
+		respondNotFound(w, r, "JBP")
 		return
 	}
 	if err != nil {
@@ -2596,7 +2596,7 @@ func (h *SRMHandler) DeleteJbp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "JBP not found")
+		respondNotFound(w, r, "JBP")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

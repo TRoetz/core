@@ -706,7 +706,7 @@ func (h *SMSHandler) GetStakeholder(w http.ResponseWriter, r *http.Request) {
 
 	s, err := h.smsGetStakeholder(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	if err != nil {
@@ -796,7 +796,7 @@ func (h *SMSHandler) UpdateStakeholder(w http.ResponseWriter, r *http.Request) {
 
 	existing, err := h.smsGetStakeholder(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	if err != nil {
@@ -978,7 +978,7 @@ func (h *SMSHandler) DeleteStakeholder(w http.ResponseWriter, r *http.Request) {
 
 	var name string
 	if err := h.db.QueryRowContext(ctx, `SELECT name FROM sms_stakeholders WHERE id = ?`, id).Scan(&name); isNotFound(err) {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -991,7 +991,7 @@ func (h *SMSHandler) DeleteStakeholder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	smsAudit(h, r, user, "sms_stakeholder_deleted", "sms_stakeholder", &id, name, nil)
@@ -1037,13 +1037,13 @@ func (h *SMSHandler) AddStakeholderEntity(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if !exists {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 
 	var n int
 	if err := h.db.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE id = ?`, in.EntityID).Scan(&n); isNotFound(err) {
-		respondNotFound(w, r, "P3M "+in.EntityType+" not found")
+		respondNotFound(w, r, "P3M "+in.EntityType)
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1098,7 +1098,7 @@ func (h *SMSHandler) DeleteEntity(w http.ResponseWriter, r *http.Request) {
 	var eid int
 	err := h.db.QueryRowContext(ctx, `SELECT stakeholder_id, entity_type, entity_id FROM sms_stakeholder_entities WHERE id = ?`, id).Scan(&sid, &etype, &eid)
 	if isNotFound(err) {
-		respondNotFound(w, r, "Entity link not found")
+		respondNotFound(w, r, "Entity link")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)

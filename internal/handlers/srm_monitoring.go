@@ -315,7 +315,7 @@ func (h *SRMHandler) CreateMetric(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := h.srmContractSupplier(ctx, in.ContractID); isNotFound(err) {
-		respondNotFound(w, r, "contract not found")
+		respondNotFound(w, r, "contract")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -366,7 +366,7 @@ func (h *SRMHandler) UpdateMetric(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := h.getSRMMetric(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "metric not found")
+		respondNotFound(w, r, "metric")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -429,7 +429,7 @@ func (h *SRMHandler) DeleteMetric(w http.ResponseWriter, r *http.Request) {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		respondNotFound(w, r, "metric not found")
+		respondNotFound(w, r, "metric")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -446,7 +446,7 @@ func (h *SRMHandler) ListMetricResults(w http.ResponseWriter, r *http.Request) {
 	}
 	metric, err := h.getSRMMetric(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "metric not found")
+		respondNotFound(w, r, "metric")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -496,7 +496,7 @@ func (h *SRMHandler) RecordMetricResult(w http.ResponseWriter, r *http.Request) 
 	}
 	metric, err := h.getSRMMetric(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "metric not found")
+		respondNotFound(w, r, "metric")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -612,7 +612,7 @@ func (h *SRMHandler) CreateScorecard(w http.ResponseWriter, r *http.Request) {
 	}
 	contractSupplier, err := h.srmContractSupplier(ctx, in.ContractID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "contract not found")
+		respondNotFound(w, r, "contract")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -675,7 +675,7 @@ func (h *SRMHandler) GetScorecard(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := h.getSRMScorecard(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "scorecard not found")
+		respondNotFound(w, r, "scorecard")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -715,7 +715,7 @@ func (h *SRMHandler) UpdateScorecard(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := h.getSRMScorecard(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "scorecard not found")
+		respondNotFound(w, r, "scorecard")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -824,7 +824,7 @@ func (h *SRMHandler) UpsertScorecardDimension(w http.ResponseWriter, r *http.Req
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_scorecards WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "scorecard not found")
+		respondNotFound(w, r, "scorecard")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -925,7 +925,7 @@ func (h *SRMHandler) CreatePulseSurvey(w http.ResponseWriter, r *http.Request) {
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_suppliers WHERE id = ?`, in.SupplierID).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "supplier not found")
+		respondNotFound(w, r, "supplier")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -993,7 +993,7 @@ func (h *SRMHandler) GetPulseSurvey(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, "SELECT "+qualifyColumns("sv", srmSurveyColumns)+`, s.company_name AS supplier_name FROM srm_pulse_surveys sv JOIN srm_suppliers s ON s.id = sv.supplier_id WHERE sv.id = ?`, id).Scan(
 		&s.ID, &s.SupplierID, &s.Direction, &s.TemplateVersion, &s.SentAt, &s.DueDate, &s.ResponsesCount, &s.SupplierName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "survey not found")
+		respondNotFound(w, r, "survey")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1030,7 +1030,7 @@ func (h *SRMHandler) RecordSurveyResponse(w http.ResponseWriter, r *http.Request
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_pulse_surveys WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "survey not found")
+		respondNotFound(w, r, "survey")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1284,7 +1284,7 @@ func (h *SRMHandler) CreateInnovation(w http.ResponseWriter, r *http.Request) {
 	}
 	contractSupplier, err := h.srmContractSupplier(ctx, in.ContractID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "contract not found")
+		respondNotFound(w, r, "contract")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1338,7 +1338,7 @@ func (h *SRMHandler) UpdateInnovation(w http.ResponseWriter, r *http.Request) {
 	}
 	existing, err := h.getSRMInnovation(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "innovation not found")
+		respondNotFound(w, r, "innovation")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1386,7 +1386,7 @@ func (h *SRMHandler) DeleteInnovation(w http.ResponseWriter, r *http.Request) {
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		respondNotFound(w, r, "innovation not found")
+		respondNotFound(w, r, "innovation")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1422,7 +1422,7 @@ func (h *SRMHandler) UpsertInnovationFactor(w http.ResponseWriter, r *http.Reque
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_innovations WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "innovation not found")
+		respondNotFound(w, r, "innovation")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1472,7 +1472,7 @@ func (h *SRMHandler) GetInnovationRecommendation(w http.ResponseWriter, r *http.
 	err := h.db.QueryRowContext(ctx, `SELECT r.id, r.innovation_id, r.decision, r.justification, r.priority, r.timing, r.agency_champion_id, r.supplier_champion_name, r.decided_at, COALESCE(u.username, '') AS user_name FROM srm_innovation_recommendations r LEFT JOIN users u ON u.id = r.agency_champion_id WHERE r.innovation_id = ?`, id).Scan(
 		&rec.ID, &rec.InnovationID, &rec.Decision, &rec.Justification, &rec.Priority, &rec.Timing, &rec.AgencyChampionID, &rec.SupplierChampionName, &rec.DecidedAt, &rec.UserName)
 	if isNotFound(err) {
-		respondNotFound(w, r, "recommendation not found")
+		respondNotFound(w, r, "recommendation")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1521,7 +1521,7 @@ func (h *SRMHandler) CreateInnovationRecommendation(w http.ResponseWriter, r *ht
 	var n int
 	err := h.db.QueryRowContext(ctx, `SELECT 1 FROM srm_innovations WHERE id = ?`, id).Scan(&n)
 	if isNotFound(err) {
-		respondNotFound(w, r, "innovation not found")
+		respondNotFound(w, r, "innovation")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1627,7 +1627,7 @@ func (h *SRMHandler) UpdateInnovationObjective(w http.ResponseWriter, r *http.Re
 	err := h.db.QueryRowContext(ctx, `SELECT id, innovation_id, objective_text, actual_outcome, realised_value_nzd FROM srm_innovation_objectives WHERE id = ?`, id).Scan(
 		&existing.ID, &existing.InnovationID, &existing.ObjectiveText, &existing.ActualOutcome, &existing.RealisedValueNzd)
 	if isNotFound(err) {
-		respondNotFound(w, r, "objective not found")
+		respondNotFound(w, r, "objective")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1664,7 +1664,7 @@ func (h *SRMHandler) DeleteInnovationObjective(w http.ResponseWriter, r *http.Re
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
-		respondNotFound(w, r, "objective not found")
+		respondNotFound(w, r, "objective")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1765,7 +1765,7 @@ func (h *SRMHandler) UpdateInnovationTask(w http.ResponseWriter, r *http.Request
 	err := h.db.QueryRowContext(ctx, `SELECT id, innovation_id, task_no, task_name, description, deliverable, owner_name, side, start_date, end_date, status FROM srm_innovation_tasks WHERE id = ?`, id).Scan(
 		&existing.ID, &existing.InnovationID, &existing.TaskNo, &existing.TaskName, &existing.Description, &existing.Deliverable, &existing.OwnerName, &existing.Side, &existing.StartDate, &existing.EndDate, &existing.Status)
 	if isNotFound(err) {
-		respondNotFound(w, r, "task not found")
+		respondNotFound(w, r, "task")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1933,7 +1933,7 @@ func (h *SRMHandler) CreateServiceImprovementPlan(w http.ResponseWriter, r *http
 	}
 	contractSupplier, err := h.srmContractSupplier(ctx, in.ContractID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "contract not found")
+		respondNotFound(w, r, "contract")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -1971,7 +1971,7 @@ func (h *SRMHandler) GetServiceImprovementPlan(w http.ResponseWriter, r *http.Re
 	}
 	s, err := h.getSRMSip(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "service improvement plan not found")
+		respondNotFound(w, r, "service improvement plan")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2006,7 +2006,7 @@ func (h *SRMHandler) UpdateServiceImprovementPlan(w http.ResponseWriter, r *http
 	}
 	existing, err := h.getSRMSip(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "service improvement plan not found")
+		respondNotFound(w, r, "service improvement plan")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2134,7 +2134,7 @@ func (h *SRMHandler) UpdateSIPDeliverable(w http.ResponseWriter, r *http.Request
 	err := h.db.QueryRowContext(ctx, `SELECT id, sip_id, seq, key_deliverable, completion_date, rag, owner_name, comments_risks_issues FROM srm_sip_deliverables WHERE id = ?`, id).Scan(
 		&existing.ID, &existing.SIPID, &existing.Seq, &existing.KeyDeliverable, &existing.CompletionDate, &existing.Rag, &existing.OwnerName, &existing.CommentsRisksIssues)
 	if isNotFound(err) {
-		respondNotFound(w, r, "deliverable not found")
+		respondNotFound(w, r, "deliverable")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2286,7 +2286,7 @@ func (h *SRMHandler) CreateDispute(w http.ResponseWriter, r *http.Request) {
 	}
 	contractSupplier, err := h.srmContractSupplier(ctx, in.ContractID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "contract not found")
+		respondNotFound(w, r, "contract")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2324,7 +2324,7 @@ func (h *SRMHandler) GetDispute(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := h.getSRMDispute(ctx, id)
 	if isNotFound(err) {
-		respondNotFound(w, r, "dispute not found")
+		respondNotFound(w, r, "dispute")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2354,7 +2354,7 @@ func (h *SRMHandler) UpdateDispute(w http.ResponseWriter, r *http.Request) {
 	err := h.db.QueryRowContext(ctx, `SELECT id, contract_id, supplier_id, description, stage, opened_at, resolved_at, outcome_note FROM srm_disputes WHERE id = ?`, id).Scan(
 		&existing.ID, &existing.ContractID, &existing.SupplierID, &existing.Description, &existing.Stage, &existing.OpenedAt, &existing.ResolvedAt, &existing.OutcomeNote)
 	if isNotFound(err) {
-		respondNotFound(w, r, "dispute not found")
+		respondNotFound(w, r, "dispute")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2401,7 +2401,7 @@ func (h *SRMHandler) AddDisputeEscalation(w http.ResponseWriter, r *http.Request
 	err := h.db.QueryRowContext(ctx, `SELECT id, contract_id, supplier_id, description, stage, opened_at, resolved_at, outcome_note FROM srm_disputes WHERE id = ?`, id).Scan(
 		&existing.ID, &existing.ContractID, &existing.SupplierID, &existing.Description, &existing.Stage, &existing.OpenedAt, &existing.ResolvedAt, &existing.OutcomeNote)
 	if isNotFound(err) {
-		respondNotFound(w, r, "dispute not found")
+		respondNotFound(w, r, "dispute")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)
@@ -2487,7 +2487,7 @@ func (h *SRMHandler) UpsertRemedyPlan(w http.ResponseWriter, r *http.Request) {
 	var existing models.SRMDispute
 	err := h.db.QueryRowContext(ctx, `SELECT id, contract_id FROM srm_disputes WHERE id = ?`, id).Scan(&existing.ID, &existing.ContractID)
 	if isNotFound(err) {
-		respondNotFound(w, r, "dispute not found")
+		respondNotFound(w, r, "dispute")
 		return
 	} else if err != nil {
 		respondInternalError(w, r, err)

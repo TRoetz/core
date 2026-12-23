@@ -139,7 +139,7 @@ func (h *SMSHandler) MergeStakeholder(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !exists {
-			respondNotFound(w, r, "Stakeholder not found")
+			respondNotFound(w, r, "Stakeholder")
 			return
 		}
 	}
@@ -353,7 +353,7 @@ func (h *SMSHandler) LinkCrossStoreStakeholder(w http.ResponseWriter, r *http.Re
 			return
 		}
 		if !exists {
-			respondNotFound(w, r, "SMS stakeholder not found")
+			respondNotFound(w, r, "SMS stakeholder")
 			return
 		}
 		link = in.SMSTakeholderID
@@ -365,7 +365,7 @@ func (h *SMSHandler) LinkCrossStoreStakeholder(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		respondNotFound(w, r, "Stakeholder not found")
+		respondNotFound(w, r, "Stakeholder")
 		return
 	}
 	details := map[string]any{"store": in.Store}
