@@ -838,5 +838,110 @@ export default {
     "confirm": "حرکت کنید",
     "failed": "انتقال کامل نشد.",
     "missingFields": "برای ادامه، فیلدهای لازم را پر کنید:"
+  },
+  "itsm": {
+    "title": "ITSM",
+    "subtitle": "تیکت‌های میز خدمات فناوری اطلاعات",
+
+    "overviewTab": "نمای کلی",
+    "ticketsTab": "تیکت‌ها",
+    "typesTab": "انواع تیکت",
+
+    "logTicket": "ثبت تیکت",
+    "newTicket": "تیکت جدید",
+    "editTicket": "ویرایش تیکت",
+    "newTicketType": "نوع تیکت جدید",
+    "editTicketType": "ویرایش نوع تیکت",
+    "deleteTicket": "حذف تیکت",
+    "deleteTicketConfirm":
+      "این تیکت حذف شود؟ نظرهای آن نیز حذف خواهند شد. این عمل قابل بازگشت نیست.",
+    "deleteTypeConfirm":
+      "این نوع تیکت حذف شود؟ انواعی که در تیکت‌های موجود استفاده شده‌اند قابل حذف نیستند.",
+
+    "summaryTotal": "مجموع تیکت‌ها",
+    "summaryUnassigned": "باز و بدون مسئول",
+    "byStatus": "بر اساس وضعیت",
+    "byType": "بر اساس نوع",
+    "byPriority": "بر اساس اولویت",
+
+    "filterStatus": "وضعیت",
+    "filterType": "نوع",
+    "filterPriority": "اولویت",
+    "filterAssignee": "مسئول",
+    "assigneeAll": "همه",
+    "assigneeUnassigned": "بدون مسئول",
+    "assigneeMine": "تیکت‌های من",
+    "searchTickets": "جستجوی تیکت‌ها…",
+    "allStatuses": "همه وضعیت‌ها",
+    "allTypes": "همه انواع",
+    "allPriorities": "همه اولویت‌ها",
+
+    "colNumber": "تیکت",
+    "colTitle": "عنوان",
+    "colType": "نوع",
+    "colStatus": "وضعیت",
+    "colPriority": "اولویت",
+    "colAssignee": "مسئول",
+    "colRequester": "درخواست‌کننده",
+    "colCreated": "ایجاد شده",
+
+    "fieldTitle": "عنوان",
+    "fieldDescription": "توضیحات",
+    "fieldType": "نوع تیکت",
+    "fieldPriority": "اولویت",
+    "fieldStatus": "وضعیت",
+    "fieldAssignee": "مسئول",
+    "fieldRequesterName": "نام درخواست‌کننده",
+    "fieldRequesterEmail": "ایمیل درخواست‌کننده",
+    "titleRequired": "عنوان الزامی است.",
+    "typeRequired": "نوع تیکت الزامی است.",
+    "nameRequired": "نام الزامی است.",
+
+    "status": {
+      "open": "باز",
+      "inProgress": "در حال انجام",
+      "pending": "در انتظار",
+      "resolved": "حل شده",
+      "closed": "بسته شده",
+      "cancelled": "لغو شده"
+    },
+
+    "priority": {
+      "low": "کم",
+      "medium": "متوسط",
+      "high": "زیاد",
+      "critical": "بحرانی"
+    },
+
+    "comments": "نظرها",
+    "addComment": "افزودن نظر",
+    "commentPlaceholder": "نوشتن نظر…",
+    "noComments": "هنوز نظری ثبت نشده است.",
+    "createdBy": "ایجادکننده",
+    "createdAt": "ایجاد شده",
+    "updatedAt": "به‌روزشده",
+    "requester": "درخواست‌کننده",
+    "unassigned": "بدون مسئول",
+
+    "typeName": "نام",
+    "typeDescription": "توضیحات",
+    "typeActive": "فعال",
+    "typeInactive": "غیرفعال",
+    "typeIcon": "نماد",
+    "typeColor": "رنگ",
+    "typeOrder": "ترتیب نمایش",
+    "ticketCount": "تیکت‌ها",
+
+    "noTickets": "هنوز تیکتی وجود ندارد",
+    "noTicketsHint": "اولین تیکت را با «ثبت تیکت» ایجاد کنید.",
+    "noTypes": "هنوز نوع تیکتی وجود ندارد",
+    "noTypesHint": "برای شروع جهت‌دهی درخواست‌ها، یک نوع تیکت ایجاد کنید.",
+
+    "ticketCreated": "تیکت ایجاد شد",
+    "ticketUpdated": "تیکت به‌روز شد",
+    "ticketDeleted": "تیکت حذف شد",
+    "commentAdded": "نظر اضافه شد",
+    "typeSaved": "نوع تیکت ذخیره شد",
+    "typeDeleted": "نوع تیکت حذف شد"
   }
 };

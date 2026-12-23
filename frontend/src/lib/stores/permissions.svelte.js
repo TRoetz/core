@@ -124,6 +124,27 @@ function createPermissionStore() {
     }
   );
 
+  // ITSM module access is granted per group through the global itsm.view role
+  // permission. System admins always have it.
+  const canAccessITSM = derived(
+    [authStore, userPermissionKeys],
+    ([$authStore, $userPermissionKeys]) => {
+      if (!$authStore.currentUser) return false;
+      if ($authStore.currentUser.is_system_admin) return true;
+      return $userPermissionKeys.has('itsm.view');
+    }
+  );
+
+  // ITSM triage power: edit/delete any ticket and CRUD ticket types.
+  const canManageITSM = derived(
+    [authStore, userPermissionKeys],
+    ([$authStore, $userPermissionKeys]) => {
+      if (!$authStore.currentUser) return false;
+      if ($authStore.currentUser.is_system_admin) return true;
+      return $userPermissionKeys.has('itsm.manage');
+    }
+  );
+
   // Create a combined derived store for easy subscription
   const combined = derived(
     [
@@ -144,6 +165,8 @@ function createPermissionStore() {
       canAccessPlans,
       canAccessSRM,
       canAccessSMS,
+      canAccessITSM,
+      canManageITSM,
     ],
     ([
       $permissions,
@@ -163,6 +186,8 @@ function createPermissionStore() {
       $canAccessPlans,
       $canAccessSRM,
       $canAccessSMS,
+      $canAccessITSM,
+      $canManageITSM,
     ]) => ({
       permissions: $permissions,
       userPermissions: $userPermissions,
@@ -181,6 +206,8 @@ function createPermissionStore() {
       canAccessPlans: $canAccessPlans,
       canAccessSRM: $canAccessSRM,
       canAccessSMS: $canAccessSMS,
+      canAccessITSM: $canAccessITSM,
+      canManageITSM: $canManageITSM,
     })
   );
 
@@ -246,6 +273,18 @@ function createPermissionStore() {
     get canAccessPlans() {
       let value;
       canAccessPlans.subscribe((v) => (value = v))();
+      return value;
+    },
+
+    get canAccessITSM() {
+      let value;
+      canAccessITSM.subscribe((v) => (value = v))();
+      return value;
+    },
+
+    get canManageITSM() {
+      let value;
+      canManageITSM.subscribe((v) => (value = v))();
       return value;
     },
 

@@ -76,6 +76,7 @@ type Deps struct {
 	P3M   *handlers.P3MHandler
 	SRM   *handlers.SRMHandler
 	SMS   *handlers.SMSHandler
+	ITSM  *handlers.ITSMHandler
 	Plans *handlers.PlanHandler
 }
 

@@ -39,6 +39,7 @@ export const MAIN_APP_COMPONENT_LOADERS = {
   p3m: () => import('../features/p3m/P3M.svelte'),
   srm: () => import('../features/srm/SRM.svelte'),
   sms: () => import('../features/sms/SMS.svelte'),
+  itsm: () => import('../features/itsm/ITSM.svelte'),
   'milestone-detail': () => import('../features/milestones/MilestoneDetail.svelte'),
   iterations: () => import('../features/iterations/Iterations.svelte'),
   'iteration-detail': () => import('../features/iterations/IterationDetail.svelte'),
@@ -251,6 +252,9 @@ export const MAIN_APP_ROUTE_CONFIG = {
     wrapper: 'surface-full',
   }),
   sms: route('Loading SMS...', 'Failed to load SMS', {
+    wrapper: 'surface-full',
+  }),
+  itsm: route('Loading ITSM...', 'Failed to load ITSM', {
     wrapper: 'surface-full',
   }),
   'milestone-detail': route('Loading Milestone...', 'Failed to load Milestone', {

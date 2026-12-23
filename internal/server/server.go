@@ -1690,6 +1690,7 @@ func (s *Server) initialize() error {
 	smsHandler := handlers.NewSMSHandler(s.db)
 	smsHandler.SetPermissionService(permService) // admin diagnostics in LLM error responses
 	smsHandler.SetLLMManager(llmManager)         // AI assist (WI-6.5), off until an LLM connection resolves for "sms_assist"
+	itsmHandler := handlers.NewITSMHandler(s.db)
 	plansHandler := handlers.NewPlanHandler(s.db)
 	routeDeps := &routes.Deps{
 		SLA:       slaHandler,
@@ -1886,6 +1887,7 @@ func (s *Server) initialize() error {
 		P3M:   p3mHandler,
 		SRM:   srmHandler,
 		SMS:   smsHandler,
+		ITSM:  itsmHandler,
 		Plans: plansHandler,
 	}
 	routes.RegisterAll(routeDeps)

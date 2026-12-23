@@ -29,5 +29,6 @@ func RegisterAll(deps *Deps) {
 	RegisterP3MRoutes(deps)
 	RegisterSRMRoutes(deps)
 	RegisterSMSRoutes(deps)
+	RegisterITSMDoutes(deps)
 	RegisterPlansRoutes(deps)
 }

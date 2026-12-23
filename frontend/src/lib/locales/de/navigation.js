@@ -13,6 +13,7 @@ export default {
     p3m: 'P3M',
     srm: 'SRM',
     sms: 'Interessenten',
+    itsm: 'ITSM',
     iterations: 'Iterationen',
     pages: 'Seiten',
     assets: 'Assets',

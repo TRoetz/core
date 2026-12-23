@@ -147,6 +147,14 @@
       {@render lazyLoadedComponent(view, routeProps)}
     </div>
   </PermissionGuard>
+{:else if view === 'itsm'}
+  <!-- ITSM module access is granted per group through the global itsm.view
+       permission; direct URL visits by non-members get a clean no-access state. -->
+  <PermissionGuard permissionKey="itsm.view">
+    <div class="h-full min-h-0 overflow-y-auto" style="background-color: var(--ds-surface);">
+      {@render lazyLoadedComponent(view, routeProps)}
+    </div>
+  </PermissionGuard>
 {:else if routeEntry.config}
   {#if wrapper === 'surface-full'}
     <div class="h-full min-h-0 overflow-y-auto" style="background-color: var(--ds-surface);">

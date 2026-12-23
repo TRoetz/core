@@ -10,6 +10,7 @@ export default {
     "portalHub": "پورتال هاب",
     "organizations": "سازمان ها",
     "teams": "تیم ها",
+    "itsm": "ITSM",
     "create": "ایجاد کنید",
     "search": "جستجو کنید",
     "aiChat": "چت هوش مصنوعی",

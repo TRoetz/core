@@ -5243,6 +5243,25 @@ var Catalog = []Migration{
 			);
 		`,
 	},
+	{
+		Version:       "20261224_itsm_module",
+		Name:          "Add ITSM ticket management module tables",
+		CheckSQLite:   sqliteTableCheck("itsm_tickets"),
+		CheckPostgres: pgTableCheck("itsm_tickets"),
+		// The permission rows are seeded BEFORE the module schema: itsm.sql's
+		// built-in ITSM group grants join on itsm.view / itsm.manage. Fresh
+		// installs skip this entry via the table check and get the rows from
+		// the permissions schema files instead.
+		SQLite: `
+			INSERT OR IGNORE INTO permissions (permission_key, permission_name, description, scope) VALUES
+				('itsm.view', 'View ITSM Module', 'Can view the ITSM ticket module and log tickets', 'global'),
+				('itsm.manage', 'Manage ITSM Module', 'Can triage, assign, and manage ITSM tickets and ticket types', 'global');` + itsmSchema,
+		Postgres: `
+			INSERT INTO permissions (permission_key, permission_name, description, scope, is_system) VALUES
+				('itsm.view', 'View ITSM Module', 'Can view the ITSM ticket module and log tickets', 'global', false),
+				('itsm.manage', 'Manage ITSM Module', 'Can triage, assign, and manage ITSM tickets and ticket types', 'global', false)
+			ON CONFLICT (permission_key) DO NOTHING;` + itsmSchemaPostgres,
+	},
 }
 
 // checkP3MDecisionARBSQLite reports whether the P3M decision/ARB migration's

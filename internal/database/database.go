@@ -153,6 +153,9 @@ var srmSchema string
 //go:embed schema/sms.sql
 var smsSchema string
 
+//go:embed schema/itsm.sql
+var itsmSchema string
+
 //go:embed schema/plans.sql
 var plansSchema string
 

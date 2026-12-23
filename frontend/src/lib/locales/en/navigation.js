@@ -14,6 +14,7 @@ export default {
     p3m: 'P3M',
     srm: 'SRM',
     sms: 'Stakeholders',
+    itsm: 'ITSM',
     iterations: 'Iterations',
     pages: 'Pages',
     assets: 'Assets',

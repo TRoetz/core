@@ -1,0 +1,90 @@
+-- ITSM (IT Service Management) ticket module tables.
+-- Standalone helpdesk tickets: a seeded ticket-type catalogue, tickets with a
+-- status/priority workflow, and a per-ticket comment thread. Tickets are NOT
+-- work items and never appear in boards/JQL/queues.
+--
+-- Conventions follow srm_postgres.sql: SERIAL PKs, TIMESTAMPTZ timestamps,
+-- TEXT + CHECK for enum columns, BOOLEAN true/false literals.
+
+-- ---------------------------------------------------------------------------
+-- 1. TICKET TYPES (catalogue)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS itsm_ticket_types (
+	id SERIAL PRIMARY KEY,
+	name TEXT NOT NULL UNIQUE,
+	description TEXT NOT NULL DEFAULT '',
+	icon TEXT NOT NULL DEFAULT '',          -- tabler icon name; '' falls back to a neutral icon
+	color TEXT NOT NULL DEFAULT '',
+	is_active BOOLEAN NOT NULL DEFAULT true,
+	display_order INTEGER NOT NULL DEFAULT 0,
+	created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+	updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ---------------------------------------------------------------------------
+-- 2. TICKETS
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS itsm_tickets (
+	id SERIAL PRIMARY KEY,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	ticket_type_id INTEGER NOT NULL REFERENCES itsm_ticket_types(id) ON DELETE RESTRICT,
+	status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'pending', 'resolved', 'closed', 'cancelled')),
+	priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+	requester_name TEXT NOT NULL DEFAULT '',   -- free text: ticket is logged on behalf of anyone
+	requester_email TEXT NOT NULL DEFAULT '',
+	assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+	created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
+	updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_status ON itsm_tickets(status);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_type ON itsm_tickets(ticket_type_id);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee ON itsm_tickets(assignee_id);
+
+-- ---------------------------------------------------------------------------
+-- 3. COMMENTS (text only; no attachments in this iteration)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS itsm_ticket_comments (
+	id SERIAL PRIMARY KEY,
+	ticket_id INTEGER NOT NULL REFERENCES itsm_tickets(id) ON DELETE CASCADE,
+	author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	body TEXT NOT NULL,
+	created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_itsm_comments_ticket ON itsm_ticket_comments(ticket_id);
+
+-- ---------------------------------------------------------------------------
+-- Seeds (idempotent)
+-- ---------------------------------------------------------------------------
+
+-- Default ticket catalogue: ON CONFLICT (name) DO NOTHING.
+INSERT INTO itsm_ticket_types (name, description, icon, display_order) VALUES
+	('Request a New Account', 'Create or restore a user account', 'user-plus', 10),
+	('Network Change or Job', 'Network changes, connectivity jobs, or infrastructure work', 'network', 20),
+	('Software or Service Request', 'New software, licences, or managed services', 'package', 30),
+	('Access / IAM Request', 'Access to systems, groups, or IAM roles', '', 40),
+	('General IT Request', 'Anything else the ITSM team should handle', '', 50)
+ON CONFLICT (name) DO NOTHING;
+
+-- Built-in helpdesk group + module grants. groups.name is NOT unique, so the
+-- group row uses the p3m.sql-proven INSERT ... SELECT ... WHERE NOT EXISTS
+-- shape; the grant rows skip (group, permission) pairs that already exist.
+-- Requires the itsm.view / itsm.manage permission rows to exist already
+-- (fresh installs get them from permissions_postgres.sql; migrations seed
+-- them just before this schema runs).
+INSERT INTO groups (name, description, is_system_group, is_active)
+SELECT 'ITSM', 'ITSM helpdesk team', true, true
+WHERE NOT EXISTS (SELECT 1 FROM groups WHERE name = 'ITSM');
+
+INSERT INTO group_global_permissions (group_id, permission_id)
+SELECT g.id, p.id
+FROM groups g JOIN permissions p ON p.permission_key IN ('itsm.view', 'itsm.manage')
+WHERE g.name = 'ITSM'
+  AND NOT EXISTS (
+	SELECT 1 FROM group_global_permissions ggp
+	WHERE ggp.group_id = g.id AND ggp.permission_id = p.id
+  );

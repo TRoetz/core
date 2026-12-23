@@ -73,6 +73,10 @@ const (
 	PermissionSMSSensitiveView = "sms.sensitive.view" // View restricted SMS stakeholder fields
 	PermissionPlansView        = "plans.view"         // View the Plans module (cross-workspace plan grouping)
 
+	// ITSM module access (granted per group via global permissions).
+	PermissionITSMView   = "itsm.view"   // View the ITSM ticket module and log tickets
+	PermissionITSMManage = "itsm.manage" // Triage, assign, edit, and delete ITSM tickets; manage ticket types
+
 	// Workspace permissions
 	PermissionWorkspaceAdmin = "workspace.admin" // Manage workspace (administer workspace)
 

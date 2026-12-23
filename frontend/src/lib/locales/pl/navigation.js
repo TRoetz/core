@@ -15,6 +15,7 @@ export default {
     portalHub: 'Centrum portalu',
     organizations: 'Organizacje',
     teams: 'Zespoły',
+    itsm: 'ITSM',
     create: 'Utwórz',
     search: 'Szukaj',
     aiChat: 'Czat AI',

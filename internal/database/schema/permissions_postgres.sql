@@ -216,6 +216,8 @@ INSERT INTO permissions (permission_key, permission_name, description, scope, is
 	('sms.view', 'View SMS Module', 'Can view the Stakeholder Management System (SMS) module', 'global', false),
 	('sms.manage', 'Manage SMS Module', 'Can create and modify Stakeholder Management System records', 'global', false),
 	('sms.sensitive.view', 'View Sensitive SMS Data', 'Can view restricted stakeholder fields and communications in the SMS module', 'global', false),
+	('itsm.view', 'View ITSM Module', 'Can view the ITSM ticket module and log tickets', 'global', false),
+	('itsm.manage', 'Manage ITSM Module', 'Can triage, assign, and manage ITSM tickets and ticket types', 'global', false),
 	('plans.view', 'View Plans Module', 'Can view the Plans module, which groups workspaces, P3M entities, and stakeholders into delivery plans', 'global', false)
 ON CONFLICT (permission_key) DO NOTHING;
 

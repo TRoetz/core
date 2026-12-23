@@ -10,6 +10,7 @@ import IconPackage from '@tabler/icons-svelte-runes/icons/package';
 import IconPhoneCheck from '@tabler/icons-svelte-runes/icons/phone-check';
 import IconSettings from '@tabler/icons-svelte-runes/icons/settings';
 import IconTarget from '@tabler/icons-svelte-runes/icons/target';
+import IconTicket from '@tabler/icons-svelte-runes/icons/ticket';
 import IconUsers from '@tabler/icons-svelte-runes/icons/users';
 import IconWorldSearch from '@tabler/icons-svelte-runes/icons/world-search';
 
@@ -84,6 +85,14 @@ export const mainNavItems = [
     href: '/sms',
     activeViews: ['sms'],
     permission: 'canAccessSMS',
+  },
+  {
+    id: 'itsm',
+    icon: IconTicket,
+    labelKey: 'nav.itsm',
+    href: '/itsm',
+    activeViews: ['itsm'],
+    permission: 'canAccessITSM',
   },
   {
     id: 'iterations',

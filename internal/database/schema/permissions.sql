@@ -218,6 +218,8 @@ INSERT OR IGNORE INTO permissions (permission_key, permission_name, description,
 	('sms.view', 'View SMS Module', 'Can view the Stakeholder Management System (SMS) module', 'global', 0),
 	('sms.manage', 'Manage SMS Module', 'Can create and modify Stakeholder Management System records', 'global', 0),
 	('sms.sensitive.view', 'View Sensitive SMS Data', 'Can view restricted stakeholder fields and communications in the SMS module', 'global', 0),
+	('itsm.view', 'View ITSM Module', 'Can view the ITSM ticket module and log tickets', 'global', 0),
+	('itsm.manage', 'Manage ITSM Module', 'Can triage, assign, and manage ITSM tickets and ticket types', 'global', 0),
 	('plans.view', 'View Plans Module', 'Can view the Plans module, which groups workspaces, P3M entities, and stakeholders into delivery plans', 'global', 0);
 
 -- Default workspace roles

@@ -1136,6 +1136,14 @@ const (
 
 	// SMS grievance intake (anonymous public form)
 	ActionSMSGrievanceIntake = "sms_grievance_intake"
+
+	// ITSM ticket management module.
+	ActionITSMTicketCreate     = "itsm.ticket.create"
+	ActionITSMTicketUpdate     = "itsm.ticket.update"
+	ActionITSMTicketDelete     = "itsm.ticket.delete"
+	ActionITSMTicketTypeCreate = "itsm.ticket_type.create"
+	ActionITSMTicketTypeUpdate = "itsm.ticket_type.update"
+	ActionITSMTicketTypeDelete = "itsm.ticket_type.delete"
 )
 
 // Resource type constants
@@ -1276,4 +1284,8 @@ const (
 
 	// SMS grievance records
 	ResourceSMSGrievance = "sms_grievance"
+
+	// ITSM ticket records.
+	ResourceITSMTicket     = "itsm_ticket"
+	ResourceITSMTicketType = "itsm_ticket_type"
 )

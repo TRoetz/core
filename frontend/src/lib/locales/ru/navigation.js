@@ -13,6 +13,7 @@ export default {
     p3m: 'P3M',
     srm: 'SRM',
     sms: 'Стейкхолдеры',
+    itsm: 'ITSM',
     iterations: 'Итерации',
     pages: 'Страницы',
     assets: 'Ресурсы',

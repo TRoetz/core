@@ -9,6 +9,7 @@ export default {
     p3m: 'P3M',
     srm: 'SRM',
     sms: '利益相关者',
+    itsm: 'ITSM',
     iterations: '迭代',
     pages: '页面',
     assets: '资产',
