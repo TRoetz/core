@@ -31,6 +31,7 @@
     portal: () => import('./lib/layout/Portal.svelte'),
     publicForm: () => import('./lib/features/forms/PublicFormPage.svelte'),
     publicSMSGrievance: () => import('./lib/features/sms/PublicGrievanceIntake.svelte'),
+    publicITSM: () => import('./lib/features/itsm/PublicITSMPage.svelte'),
     setPassword: () => import('./lib/pages/SetPassword.svelte'),
     desktop: () => import('./lib/pages/MainApp.svelte'),
     mobile: () => import('./lib/mobile/MobileShell.svelte'),
@@ -204,6 +205,7 @@
       $currentRoute.view !== 'portal' &&
       $currentRoute.view !== 'public-form' &&
       $currentRoute.view !== 'public-sms-grievance' &&
+      $currentRoute.view !== 'public-itsm' &&
       $currentRoute.view !== 'set-password' &&
       $currentRoute.view !== 'public-board'
   );
@@ -325,6 +327,7 @@
     'public-form',
     'public-sms-grievance',
     'public-board',
+    'public-itsm',
     'set-password',
     'page-print',
     'time-report-print',
@@ -461,6 +464,9 @@
   <!-- Public SMS grievance intake webform (WI-5.3) - no authentication required -->
   {:else if $currentRoute.view === 'public-sms-grievance'}
     <LazyRootView loader={ROOT_VIEW_LOADERS.publicSMSGrievance} label="grievance intake" />
+  <!-- Public ITSM intake page - no authentication required -->
+  {:else if $currentRoute.view === 'public-itsm'}
+    <LazyRootView loader={ROOT_VIEW_LOADERS.publicITSM} label="IT intake" />
   <!-- Set password route - public with token -->
   {:else if $currentRoute.view === 'set-password'}
     <LazyRootView loader={ROOT_VIEW_LOADERS.setPassword} label="password setup" />

@@ -1144,6 +1144,8 @@ const (
 	ActionITSMTicketTypeCreate = "itsm.ticket_type.create"
 	ActionITSMTicketTypeUpdate = "itsm.ticket_type.update"
 	ActionITSMTicketTypeDelete = "itsm.ticket_type.delete"
+	ActionITSMConfigUpdate     = "itsm.config.update"
+	ActionITSMTriageRun        = "itsm.triage.run"
 )
 
 // Resource type constants
@@ -1288,4 +1290,5 @@ const (
 	// ITSM ticket records.
 	ResourceITSMTicket     = "itsm_ticket"
 	ResourceITSMTicketType = "itsm_ticket_type"
+	ResourceITSMConfig     = "itsm_config"
 )

@@ -1,5 +1,6 @@
 import { fetchAPI } from './core.js';
 import { createCrudClient } from './createCrudClient.js';
+import { buildQueryString } from './utils.js';
 
 /**
  * ITSM (IT Service Management) API client.
@@ -23,8 +24,24 @@ export const itsm = {
 
   // Assignee picker source for the ticket form.
   userOptions: () => fetchAPI('/itsm/user-options'),
+
+  // Public (unauthenticated) intake endpoints; rate-limited server-side.
+  publicConfig: () => fetchAPI('/itsm/public/config'),
+  publicCreateTicket: (data) => post('/itsm/public/tickets', data),
+
+  // Module configuration (changes require itsm.manage).
+  getConfig: () => fetchAPI('/itsm/config'),
+  saveConfig: (data) => put('/itsm/config', data),
+
+  // Triage queue for public-source tickets + on-demand AI triage runs.
+  triageQueue: (state = '') => fetchAPI(`/itsm/triage${buildQueryString({ state })}`),
+  runTriage: (ticketId) => post(`/itsm/tickets/${ticketId}/triage`),
 };
 
 function post(path, data) {
   return fetchAPI(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
+}
+
+function put(path, data) {
+  return fetchAPI(path, { method: 'PUT', body: JSON.stringify(data ?? {}) });
 }

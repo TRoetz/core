@@ -56,3 +56,17 @@ export function priorityLabel(value) {
   const meta = PRIORITY_META[value];
   return meta ? t(meta.labelKey) : value;
 }
+
+/** Triage state values (mirror the server-side itsm_tickets.triage_state). */
+export const TRIAGE_STATE_META = {
+  none: { labelKey: 'itsm.triageStateNone', variant: 'neutral' },
+  pending: { labelKey: 'itsm.triageStatePending', variant: 'warning' },
+  triaged: { labelKey: 'itsm.triageStateTriaged', variant: 'success' },
+  failed: { labelKey: 'itsm.triageStateFailed', variant: 'danger' },
+};
+
+/** Localized triage-state label; falls back to the raw value for unknown keys. */
+export function triageStateLabel(value) {
+  const meta = TRIAGE_STATE_META[value];
+  return meta ? t(meta.labelKey) : value;
+}

@@ -134,6 +134,8 @@ const routes = {
   '/p3m/portfolios/:id/report/print': 'p3m-report-print',
   '/srm': 'srm',
   '/itsm': 'itsm',
+  // Public ITSM intake page - no authentication required.
+  '/itsm/public': 'public-itsm',
   // Public grievance intake webform (WI-5.3) - no authentication required.
   '/sms/grievances': 'public-sms-grievance',
   '/sms': 'sms',

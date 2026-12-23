@@ -164,6 +164,7 @@ type Server struct {
 	actionInactivitySweeper      *services.ActionInactivitySweeper
 	smsReminderSweeper           *services.SMSReminderSweeper
 	p3mGovernanceTick            *p3mGovernanceTick
+	itsmHandler                  *handlers.ITSMHandler
 	slaEngine                    *sla.Engine
 	slaLoop                      *sla.Loop
 	slaLoopCancel                context.CancelFunc
@@ -1691,6 +1692,11 @@ func (s *Server) initialize() error {
 	smsHandler.SetPermissionService(permService) // admin diagnostics in LLM error responses
 	smsHandler.SetLLMManager(llmManager)         // AI assist (WI-6.5), off until an LLM connection resolves for "sms_assist"
 	itsmHandler := handlers.NewITSMHandler(s.db)
+	itsmHandler.SetLLMManager(llmManager) // AI triage, off until an LLM connection resolves for "itsm_triage"
+	s.itsmHandler = itsmHandler
+	// Background triage of pending public tickets (20s tick); passes skip
+	// while the module toggle is off or no LLM client resolves.
+	itsmHandler.StartTriagePoller(context.Background())
 	plansHandler := handlers.NewPlanHandler(s.db)
 	routeDeps := &routes.Deps{
 		SLA:       slaHandler,
@@ -2531,6 +2537,11 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	if s.p3mGovernanceTick != nil {
 		slog.Info("stopping p3m governance tick")
 		s.p3mGovernanceTick.Stop()
+	}
+
+	if s.itsmHandler != nil {
+		slog.Info("stopping ITSM triage poller")
+		s.itsmHandler.StopTriagePoller()
 	}
 
 	if s.incidentEscalationSweeper != nil {

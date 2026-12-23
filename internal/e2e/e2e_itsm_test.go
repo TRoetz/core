@@ -6,9 +6,15 @@ package e2e
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestITSMTicketLifecycle(t *testing.T) {
@@ -97,4 +103,302 @@ func TestITSMTicketLifecycle(t *testing.T) {
 	typePath := "/api/itsm/ticket-types/" + strconv.Itoa(typeID)
 	st, b = e2eEnv.admin.Delete(t, typePath)
 	wantStatus(t, "DELETE", typePath, st, b, http.StatusConflict)
+}
+
+// TestITSMOpenIntakeAndAITriage covers ITSM phase 2: the public intake page
+// gating, the configuration surface, the triage queue, and AI triage runs
+// against a fake LLM and a fake StepFlow webhook.
+func TestITSMOpenIntakeAndAITriage(t *testing.T) {
+	admin := e2eEnv.admin
+	pub := newClient(e2eEnv.baseURL) // unauthenticated: the public intake client.
+
+	// 1. Public page disabled (default): config reports disabled and
+	// submission answers 404.
+	st, b := pub.Get(t, "/api/itsm/public/config")
+	wantStatus(t, "GET", "/api/itsm/public/config", st, b, http.StatusOK)
+	assertJSONField(t, b, "enabled", false)
+
+	st, b = pub.Post(t, "/api/itsm/public/tickets", map[string]any{
+		"title":           "Should not be accepted",
+		"ticket_type_id":  1,
+		"requester_name":  "Anonymous",
+		"requester_email": "anon@example.test",
+	})
+	wantStatus(t, "POST", "/api/itsm/public/tickets (disabled)", st, b, http.StatusNotFound)
+
+	// 2. Enable the public page through the configuration surface.
+	st, b = admin.Put(t, "/api/itsm/config", map[string]any{"public_enabled": true})
+	wantStatus(t, "PUT", "/api/itsm/config (enable)", st, b, http.StatusOK)
+	assertJSONField(t, b, "public_enabled", true)
+	assertJSONField(t, b, "ai_triage_enabled", false)
+	assertJSONField(t, b, "stepflow_token_set", false)
+
+	st, b = pub.Get(t, "/api/itsm/public/config")
+	wantStatus(t, "GET", "/api/itsm/public/config (enabled)", st, b, http.StatusOK)
+	var pubCfg struct {
+		Enabled bool `json:"enabled"`
+		Types   []struct {
+			ID          int    `json:"id"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Icon        string `json:"icon"`
+		} `json:"types"`
+	}
+	if err := json.Unmarshal(b, &pubCfg); err != nil {
+		t.Fatalf("decode public config: %v", err)
+	}
+	if !pubCfg.Enabled || len(pubCfg.Types) < 5 {
+		t.Fatalf("public config: enabled=%v types=%d", pubCfg.Enabled, len(pubCfg.Types))
+	}
+	typeID, typeName := pubCfg.Types[0].ID, pubCfg.Types[0].Name
+
+	// 3. Public submission: 201 with the standard reference format;
+	// validation rejects bad bodies with 400.
+	st, b = pub.Post(t, "/api/itsm/public/tickets", map[string]any{
+		"title":           "E2E public laptop request",
+		"description":     "New starter needs a laptop",
+		"ticket_type_id":  typeID,
+		"requester_name":  "Public Requester",
+		"requester_email": "public.requester@example.test",
+	})
+	wantStatus(t, "POST", "/api/itsm/public/tickets (create)", st, b, http.StatusCreated)
+	var created struct {
+		ID        int    `json:"id"`
+		Reference string `json:"reference"`
+	}
+	if err := json.Unmarshal(b, &created); err != nil {
+		t.Fatalf("decode public ticket: %v", err)
+	}
+	if created.ID <= 0 || created.Reference != fmt.Sprintf("ITSM-%05d", created.ID) {
+		t.Fatalf("public ticket: id=%d reference=%q", created.ID, created.Reference)
+	}
+	ticketPath := "/api/itsm/tickets/" + strconv.Itoa(created.ID)
+
+	for _, bad := range []map[string]any{
+		{"ticket_type_id": typeID, "requester_name": "X", "requester_email": "x@example.test"},
+		{"title": "No type", "requester_name": "X", "requester_email": "x@example.test"},
+		{"title": "Bad email", "ticket_type_id": typeID, "requester_name": "X", "requester_email": "not-an-email"},
+	} {
+		st, b = pub.Post(t, "/api/itsm/public/tickets", bad)
+		wantStatus(t, "POST", "/api/itsm/public/tickets (invalid)", st, b, http.StatusBadRequest)
+	}
+
+	// 4. The ticket is recorded as public/pending with created_by NULL and
+	// appears in the triage queue.
+	row := dbQueryOne(t, "SELECT created_by, source, triage_state, status FROM itsm_tickets WHERE id = ?", created.ID)
+	if row["created_by"] != nil {
+		t.Fatalf("public ticket created_by = %v, want NULL", row["created_by"])
+	}
+	if cfStr(row["source"]) != "public" || cfStr(row["triage_state"]) != "pending" || cfStr(row["status"]) != "open" {
+		t.Fatalf("public ticket: source=%q triage_state=%q status=%q", cfStr(row["source"]), cfStr(row["triage_state"]), cfStr(row["status"]))
+	}
+
+	st, b = admin.Get(t, "/api/itsm/triage")
+	wantStatus(t, "GET", "/api/itsm/triage", st, b, http.StatusOK)
+	var queue []struct {
+		ID          int    `json:"id"`
+		Reference   string `json:"reference"`
+		Source      string `json:"source"`
+		TriageState string `json:"triage_state"`
+	}
+	if err := json.Unmarshal(b, &queue); err != nil {
+		t.Fatalf("decode triage queue: %v", err)
+	}
+	var queued bool
+	for _, item := range queue {
+		if item.ID == created.ID {
+			queued = true
+			if item.Reference != created.Reference || item.Source != "public" || item.TriageState != "pending" {
+				t.Fatalf("queue item: %+v", item)
+			}
+		}
+	}
+	if !queued {
+		t.Fatalf("public ticket %d missing from triage queue: %s", created.ID, snippet(b))
+	}
+
+	// The authenticated detail view reports the same state and keeps
+	// created_by null.
+	st, b = admin.Get(t, ticketPath)
+	wantStatus(t, "GET", ticketPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "source", "public")
+	assertJSONField(t, b, "triage_state", "pending")
+	assertJSONField(t, b, "created_by", nil)
+
+	// 5. An itsm.view-only user can read the configuration but not write it.
+	viewerID := createUser(t, "e2e-itsm-viewer2@example.test", "e2eitsmviewer2", "ViewerPass123!")
+	grantGlobalPermission(t, viewerID, "itsm.view")
+	viewer := login(t, "e2eitsmviewer2", "ViewerPass123!", "e2eitsmviewer2")
+	st, b = viewer.Get(t, "/api/itsm/config")
+	wantStatus(t, "GET", "/api/itsm/config (viewer)", st, b, http.StatusOK)
+	st, b = viewer.Put(t, "/api/itsm/config", map[string]any{"public_enabled": false})
+	wantStatus(t, "PUT", "/api/itsm/config (viewer write)", st, b, http.StatusForbidden)
+
+	// 6. AI triage: a fake LLM (claiming the default connection) and a fake
+	// StepFlow webhook.
+	var failMode atomic.Int32
+	decision := `{"type_name": ` + strconv.Quote(typeName) + `, "priority": "high", "assignee_username": "eeadmin", "summary": "E2E triage summary"}`
+	fakeLLM := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/chat/completions" && r.Method == http.MethodPost {
+			content := "```json\n" + decision + "\n```"
+			if failMode.Load() == 1 {
+				content = "I cannot classify this ticket."
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":      "chatcmpl-itsm-e2e",
+				"object":  "chat.completion",
+				"created": time.Now().Unix(),
+				"model":   "e2e-model",
+				"choices": []map[string]any{{
+					"index":         0,
+					"message":       map[string]any{"role": "assistant", "content": content},
+					"finish_reason": "stop",
+				}},
+				"usage": map[string]any{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+			})
+			return
+		}
+		http.Error(w, "no route", http.StatusNotFound)
+	}))
+	t.Cleanup(fakeLLM.Close)
+
+	var mu sync.Mutex
+	var webhookAuth string
+	var webhookPayload struct {
+		Event    string         `json:"event"`
+		Ticket   map[string]any `json:"ticket"`
+		Decision map[string]any `json:"decision"`
+	}
+	stepflow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "POST only", http.StatusMethodNotAllowed)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		defer mu.Unlock()
+		webhookAuth = r.Header.Get("Authorization")
+		_ = json.Unmarshal(body, &webhookPayload)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(stepflow.Close)
+
+	st, b = admin.Post(t, "/api/admin/llm-connections", map[string]any{
+		"name": "E2E ITSM Triage LLM", "provider_type": "local", "model": "e2e-model",
+		"api_key": "sk-e2e-itsm", "base_url": fakeLLM.URL, "is_default": true, "is_enabled": true,
+	})
+	wantStatus(t, "POST", "/api/admin/llm-connections (itsm fake)", st, b, http.StatusCreated)
+	var conn struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &conn); err != nil || conn.ID <= 0 {
+		t.Fatalf("decode llm connection: %v (%s)", err, snippet(b))
+	}
+
+	st, b = admin.Put(t, "/api/itsm/config", map[string]any{
+		"ai_triage_enabled": true,
+		"stepflow_url":      stepflow.URL,
+		"stepflow_token":    "e2e-stepflow-token",
+	})
+	wantStatus(t, "PUT", "/api/itsm/config (ai)", st, b, http.StatusOK)
+	assertJSONField(t, b, "ai_triage_enabled", true)
+	assertJSONField(t, b, "stepflow_token_set", true)
+	var cfgBody map[string]any
+	if err := json.Unmarshal(b, &cfgBody); err != nil {
+		t.Fatalf("decode config: %v", err)
+	}
+	if _, ok := cfgBody["stepflow_token"]; ok {
+		t.Fatalf("config response leaks stepflow_token: %s", snippet(b))
+	}
+
+	// Triage run: verdict applied, webhook delivered.
+	st, b = admin.Post(t, ticketPath+"/triage", nil)
+	wantStatus(t, "POST", ticketPath+"/triage", st, b, http.StatusOK)
+	assertJSONField(t, b, "triage_state", "triaged")
+	assertJSONField(t, b, "priority", "high")
+	assertJSONField(t, b, "triage_summary", "E2E triage summary")
+	assertJSONField(t, b, "triage_stepflow_status", "sent")
+	assertJSONField(t, b, "ticket_type_name", typeName)
+	assertJSONField(t, b, "assignee_name", "E2E Admin")
+
+	mu.Lock()
+	gotAuth, gotEvent := webhookAuth, webhookPayload.Event
+	gotRef, gotType := cfStr(webhookPayload.Ticket["reference"]), cfStr(webhookPayload.Decision["type_name"])
+	mu.Unlock()
+	if gotAuth != "Bearer e2e-stepflow-token" {
+		t.Fatalf("webhook auth = %q", gotAuth)
+	}
+	if gotEvent != "itsm.ticket.triaged" || gotRef != created.Reference || gotType != typeName {
+		t.Fatalf("webhook payload: event=%q ref=%q type=%q", gotEvent, gotRef, gotType)
+	}
+
+	// The summary lands as a system comment with a NULL author.
+	st, b = admin.Get(t, ticketPath)
+	wantStatus(t, "GET", ticketPath, st, b, http.StatusOK)
+	var detail struct {
+		Comments []struct {
+			AuthorID *int   `json:"author_id"`
+			Body     string `json:"body"`
+		} `json:"comments"`
+	}
+	if err := json.Unmarshal(b, &detail); err != nil {
+		t.Fatalf("decode ticket detail: %v", err)
+	}
+	if len(detail.Comments) == 0 || detail.Comments[0].Body != "[AI triage] E2E triage summary" || detail.Comments[0].AuthorID != nil {
+		t.Fatalf("AI comment: %+v", detail.Comments)
+	}
+
+	// The queue reflects the outcome and the state filter works.
+	st, b = admin.Get(t, "/api/itsm/triage?state=triaged")
+	wantStatus(t, "GET", "/api/itsm/triage?state=triaged", st, b, http.StatusOK)
+	var done []struct {
+		ID                   int    `json:"id"`
+		TriageState          string `json:"triage_state"`
+		TriageStepflowStatus string `json:"triage_stepflow_status"`
+	}
+	if err := json.Unmarshal(b, &done); err != nil {
+		t.Fatalf("decode triage queue: %v", err)
+	}
+	var doneFound bool
+	for _, item := range done {
+		if item.ID == created.ID {
+			doneFound = true
+			if item.TriageState != "triaged" || item.TriageStepflowStatus != "sent" {
+				t.Fatalf("queue item after triage: %+v", item)
+			}
+		}
+	}
+	if !doneFound {
+		t.Fatalf("ticket %d missing from triaged queue: %s", created.ID, snippet(b))
+	}
+
+	// 7. LLM parse failure: the ticket is marked failed with triage_error
+	// and the endpoint answers 503.
+	failMode.Store(1)
+	st, b = admin.Post(t, ticketPath+"/triage", nil)
+	wantStatus(t, "POST", ticketPath+"/triage (parse failure)", st, b, http.StatusServiceUnavailable)
+	row = dbQueryOne(t, "SELECT triage_state, triage_error FROM itsm_tickets WHERE id = ?", created.ID)
+	if cfStr(row["triage_state"]) != "failed" || cfStr(row["triage_error"]) == "" {
+		t.Fatalf("failed triage: state=%q error=%q", cfStr(row["triage_state"]), cfStr(row["triage_error"]))
+	}
+
+	// Restoring the stub lets the next run succeed again.
+	failMode.Store(0)
+	st, b = admin.Post(t, ticketPath+"/triage", nil)
+	wantStatus(t, "POST", ticketPath+"/triage (retry)", st, b, http.StatusOK)
+	assertJSONField(t, b, "triage_state", "triaged")
+
+	// Restore the environment: stop the poller from firing at the closed
+	// fake, wipe the webhook token, drop the fake connection.
+	st, b = admin.Put(t, "/api/itsm/config", map[string]any{
+		"ai_triage_enabled":    false,
+		"public_enabled":       false,
+		"stepflow_url":         "",
+		"stepflow_token_clear": true,
+	})
+	wantStatus(t, "PUT", "/api/itsm/config (cleanup)", st, b, http.StatusOK)
+	assertJSONField(t, b, "stepflow_token_set", false)
+	st, b = admin.Delete(t, "/api/admin/llm-connections/"+strconv.Itoa(conn.ID))
+	wantStatus(t, "DELETE", "/api/admin/llm-connections/{id}", st, b, http.StatusNoContent)
 }

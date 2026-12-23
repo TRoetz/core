@@ -45,31 +45,40 @@ type ITSMTicketType struct {
 
 // ITSMTicket is one helpdesk ticket. Joined display fields (type name,
 // assignee/creator names, comment thread) are populated by the handlers and
-// never scanned directly.
+// never scanned directly. CreatedBy is NULL for tickets filed through the
+// public intake page (source "public"); the triage fields track the AI
+// triage lifecycle (pending → triaged | failed).
 type ITSMTicket struct {
-	ID             int                 `json:"id"`
-	Title          string              `json:"title"`
-	Description    string              `json:"description"`
-	TicketTypeID   int                 `json:"ticket_type_id"`
-	TicketTypeName string              `json:"ticket_type_name" db:"-"`
-	Status         string              `json:"status"`
-	Priority       string              `json:"priority"`
-	RequesterName  string              `json:"requester_name"`
-	RequesterEmail string              `json:"requester_email"`
-	AssigneeID     *int                `json:"assignee_id,omitempty"`
-	AssigneeName   string              `json:"assignee_name,omitempty" db:"-"`
-	CreatedBy      int                 `json:"created_by"`
-	CreatedByName  string              `json:"created_by_name" db:"-"`
-	Comments       []ITSMTicketComment `json:"comments,omitempty" db:"-"`
-	CreatedAt      time.Time           `json:"created_at"`
-	UpdatedAt      time.Time           `json:"updated_at"`
+	ID                   int                 `json:"id"`
+	Title                string              `json:"title"`
+	Description          string              `json:"description"`
+	TicketTypeID         int                 `json:"ticket_type_id"`
+	TicketTypeName       string              `json:"ticket_type_name" db:"-"`
+	Status               string              `json:"status"`
+	Priority             string              `json:"priority"`
+	RequesterName        string              `json:"requester_name"`
+	RequesterEmail       string              `json:"requester_email"`
+	AssigneeID           *int                `json:"assignee_id,omitempty"`
+	AssigneeName         string              `json:"assignee_name,omitempty" db:"-"`
+	CreatedBy            *int                `json:"created_by"`
+	CreatedByName        string              `json:"created_by_name" db:"-"`
+	Source               string              `json:"source"`                 // internal | public
+	TriageState          string              `json:"triage_state"`           // none | pending | triaged | failed
+	TriageSummary        string              `json:"triage_summary"`         // AI summary of the last triage run
+	TriageAt             *time.Time          `json:"triage_at,omitempty"`    // last successful triage timestamp
+	TriageStepflowStatus string              `json:"triage_stepflow_status"` // "" | sent | failed (webhook delivery)
+	TriageError          string              `json:"triage_error"`           // last triage/webhook failure detail
+	Comments             []ITSMTicketComment `json:"comments,omitempty" db:"-"`
+	CreatedAt            time.Time           `json:"created_at"`
+	UpdatedAt            time.Time           `json:"updated_at"`
 }
 
-// ITSMTicketComment is one thread entry on a ticket (text only).
+// ITSMTicketComment is one thread entry on a ticket (text only). AuthorID is
+// NULL for system-authored entries (AI triage comments).
 type ITSMTicketComment struct {
 	ID         int       `json:"id"`
 	TicketID   int       `json:"ticket_id"`
-	AuthorID   int       `json:"author_id"`
+	AuthorID   *int      `json:"author_id"`
 	AuthorName string    `json:"author_name" db:"-"`
 	Body       string    `json:"body"`
 	CreatedAt  time.Time `json:"created_at"`
@@ -98,4 +107,70 @@ type ITSMUserOption struct {
 	FirstName string `json:"first_name"`
 	LastName  string `json:"last_name"`
 	Email     string `json:"email"`
+}
+
+// ITSMConfig is the module configuration surface served by
+// GET/PUT /api/itsm/config. The StepFlow webhook token is never serialized:
+// only StepflowTokenSet reports whether one is stored.
+type ITSMConfig struct {
+	PublicEnabled    bool   `json:"public_enabled"`
+	AITriageEnabled  bool   `json:"ai_triage_enabled"`
+	AITriagePrompt   string `json:"ai_triage_prompt"`
+	StepflowURL      string `json:"stepflow_url"`
+	StepflowTokenSet bool   `json:"stepflow_token_set"`
+}
+
+// ITSMConfigUpdate is the partial PUT body for /api/itsm/config. Nil fields
+// leave the stored setting unchanged. StepflowToken follows the secret-write
+// convention: an empty (or absent) token keeps the stored one; only a
+// non-empty token overwrites it, and StepflowTokenClear wipes it.
+type ITSMConfigUpdate struct {
+	PublicEnabled      *bool   `json:"public_enabled"`
+	AITriageEnabled    *bool   `json:"ai_triage_enabled"`
+	AITriagePrompt     *string `json:"ai_triage_prompt"`
+	StepflowURL        *string `json:"stepflow_url"`
+	StepflowToken      *string `json:"stepflow_token"`
+	StepflowTokenClear bool    `json:"stepflow_token_clear"`
+}
+
+// ITSMPublicTicketType is the ticket-type entry exposed on the unauthenticated
+// public intake page (active types only).
+type ITSMPublicTicketType struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Icon        string `json:"icon"`
+}
+
+// ITSMPublicConfig is the GET /api/itsm/public/config payload. When the public
+// page is disabled only Enabled=false is served (no type list).
+type ITSMPublicConfig struct {
+	Enabled bool                   `json:"enabled"`
+	Types   []ITSMPublicTicketType `json:"types,omitempty"`
+}
+
+// ITSMTriageQueueItem is one row of the AI triage queue (GET /api/itsm/triage):
+// a public-source ticket with its triage outcome and display joins.
+type ITSMTriageQueueItem struct {
+	ID                   int       `json:"id"`
+	Reference            string    `json:"reference"`
+	Title                string    `json:"title"`
+	TypeName             string    `json:"type_name"`
+	Source               string    `json:"source"`
+	TriageState          string    `json:"triage_state"`
+	TriageSummary        string    `json:"triage_summary"`
+	TriageStepflowStatus string    `json:"triage_stepflow_status"`
+	TriageError          string    `json:"triage_error"`
+	AssigneeName         string    `json:"assignee_name"`
+	CreatedAt            time.Time `json:"created_at"`
+}
+
+// ITSMDecision is the structured verdict the triage LLM must return.
+// TypeName must match an active ticket-type name; Priority one of the schema
+// enum values; AssigneeUsername an active non-agent username (optional).
+type ITSMDecision struct {
+	TypeName         string `json:"type_name"`
+	Priority         string `json:"priority"`
+	AssigneeUsername string `json:"assignee_username,omitempty"`
+	Summary          string `json:"summary"`
 }

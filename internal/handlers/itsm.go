@@ -9,6 +9,7 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 	"strings"
 
@@ -21,7 +22,9 @@ import (
 // a seeded ticket-type catalogue, helpdesk tickets with a status/priority
 // workflow, and per-ticket comment threads.
 type ITSMHandler struct {
-	db database.Database
+	db           database.Database
+	llmManager   llmFeatureResolver // AI triage; nil until SetLLMManager wiring (server.go)
+	triagePoller *itsmTriagePoller  // background pending-public-ticket triage (itsm_triage.go)
 }
 
 func NewITSMHandler(db database.Database) *ITSMHandler {
@@ -67,7 +70,9 @@ func itsmValidPriority(s string) bool {
 // display names (type name, assignee name, creator name).
 const itsmTicketColumns = `t.id, t.title, t.description, t.ticket_type_id, tt.name, t.status, t.priority,
 	t.requester_name, t.requester_email, t.assignee_id, COALESCE(a.first_name || ' ' || a.last_name, ''),
-	t.created_by, COALESCE(c.first_name || ' ' || c.last_name, ''), t.created_at, t.updated_at`
+	t.created_by, COALESCE(c.first_name || ' ' || c.last_name, ''),
+	t.source, t.triage_state, t.triage_summary, t.triage_at, t.triage_stepflow_status, t.triage_error,
+	t.created_at, t.updated_at`
 
 const itsmTicketJoins = `FROM itsm_tickets t
 	JOIN itsm_ticket_types tt ON tt.id = t.ticket_type_id
@@ -76,11 +81,23 @@ const itsmTicketJoins = `FROM itsm_tickets t
 
 func scanITSMTicket(row interface{ Scan(...any) error }) (*models.ITSMTicket, error) {
 	var t models.ITSMTicket
+	var createdBy sql.NullInt64
+	var triageAt sql.NullTime
 	err := row.Scan(&t.ID, &t.Title, &t.Description, &t.TicketTypeID, &t.TicketTypeName, &t.Status, &t.Priority,
 		&t.RequesterName, &t.RequesterEmail, &t.AssigneeID, &t.AssigneeName,
-		&t.CreatedBy, &t.CreatedByName, &t.CreatedAt, &t.UpdatedAt)
+		&createdBy, &t.CreatedByName,
+		&t.Source, &t.TriageState, &t.TriageSummary, &triageAt, &t.TriageStepflowStatus, &t.TriageError,
+		&t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return nil, err
+	}
+	if createdBy.Valid {
+		id := int(createdBy.Int64)
+		t.CreatedBy = &id
+	}
+	if triageAt.Valid {
+		at := triageAt.Time
+		t.TriageAt = &at
 	}
 	return &t, nil
 }
@@ -118,12 +135,13 @@ func (h *ITSMHandler) itsmUserExists(ctx context.Context, id int) (bool, error) 
 	return n > 0, err
 }
 
-// itsmTicketComments loads a ticket's comment thread (authors joined, oldest first).
+// itsmTicketComments loads a ticket's comment thread (authors joined, oldest
+// first). System-authored entries (AI triage) carry a NULL author.
 func (h *ITSMHandler) itsmTicketComments(ctx context.Context, ticketID int) ([]models.ITSMTicketComment, error) {
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT c.id, c.ticket_id, c.author_id, COALESCE(u.first_name || ' ' || u.last_name, ''), c.body, c.created_at
 		FROM itsm_ticket_comments c
-		JOIN users u ON u.id = c.author_id
+		LEFT JOIN users u ON u.id = c.author_id
 		WHERE c.ticket_id = ?
 		ORDER BY c.created_at ASC, c.id ASC`, ticketID)
 	if err != nil {
@@ -133,8 +151,13 @@ func (h *ITSMHandler) itsmTicketComments(ctx context.Context, ticketID int) ([]m
 	comments := make([]models.ITSMTicketComment, 0)
 	for rows.Next() {
 		var c models.ITSMTicketComment
-		if err := rows.Scan(&c.ID, &c.TicketID, &c.AuthorID, &c.AuthorName, &c.Body, &c.CreatedAt); err != nil {
+		var authorID sql.NullInt64
+		if err := rows.Scan(&c.ID, &c.TicketID, &authorID, &c.AuthorName, &c.Body, &c.CreatedAt); err != nil {
 			return nil, err
+		}
+		if authorID.Valid {
+			id := int(authorID.Int64)
+			c.AuthorID = &id
 		}
 		comments = append(comments, c)
 	}
@@ -866,15 +889,20 @@ func (h *ITSMHandler) AddTicketComment(w http.ResponseWriter, r *http.Request) {
 	commentID, _ := res.LastInsertId()
 
 	var comment models.ITSMTicketComment
+	var authorID sql.NullInt64
 	err = h.db.QueryRowContext(ctx, `
 		SELECT c.id, c.ticket_id, c.author_id, COALESCE(u.first_name || ' ' || u.last_name, ''), c.body, c.created_at
 		FROM itsm_ticket_comments c
-		JOIN users u ON u.id = c.author_id
+		LEFT JOIN users u ON u.id = c.author_id
 		WHERE c.id = ?`, commentID).
-		Scan(&comment.ID, &comment.TicketID, &comment.AuthorID, &comment.AuthorName, &comment.Body, &comment.CreatedAt)
+		Scan(&comment.ID, &comment.TicketID, &authorID, &comment.AuthorName, &comment.Body, &comment.CreatedAt)
 	if err != nil {
 		respondInternalError(w, r, err)
 		return
+	}
+	if authorID.Valid {
+		id := int(authorID.Int64)
+		comment.AuthorID = &id
 	}
 
 	respondJSONCreated(w, comment)

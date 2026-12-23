@@ -36,13 +36,20 @@ CREATE TABLE IF NOT EXISTS itsm_tickets (
 	requester_name TEXT NOT NULL DEFAULT '',   -- free text: ticket is logged on behalf of anyone
 	requester_email TEXT NOT NULL DEFAULT '',
 	assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-	created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+	created_by INTEGER REFERENCES users(id) ON DELETE RESTRICT,  -- NULL for public-intake tickets
+	source TEXT NOT NULL DEFAULT 'internal' CHECK (source IN ('internal', 'public')),
+	triage_state TEXT NOT NULL DEFAULT 'none' CHECK (triage_state IN ('none', 'pending', 'triaged', 'failed')),
+	triage_summary TEXT NOT NULL DEFAULT '',
+	triage_at TIMESTAMPTZ,
+	triage_stepflow_status TEXT NOT NULL DEFAULT '',
+	triage_error TEXT NOT NULL DEFAULT '',
 	created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
 	updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_status ON itsm_tickets(status);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_type ON itsm_tickets(ticket_type_id);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee ON itsm_tickets(assignee_id);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_triage_state ON itsm_tickets(triage_state);
 
 -- ---------------------------------------------------------------------------
 -- 3. COMMENTS (text only; no attachments in this iteration)
@@ -51,7 +58,7 @@ CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee ON itsm_tickets(assignee_id
 CREATE TABLE IF NOT EXISTS itsm_ticket_comments (
 	id SERIAL PRIMARY KEY,
 	ticket_id INTEGER NOT NULL REFERENCES itsm_tickets(id) ON DELETE CASCADE,
-	author_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	author_id INTEGER REFERENCES users(id) ON DELETE CASCADE,  -- NULL for system comments (AI triage)
 	body TEXT NOT NULL,
 	created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
 );
@@ -69,6 +76,16 @@ INSERT INTO itsm_ticket_types (name, description, icon, display_order) VALUES
 	('Access / IAM Request', 'Access to systems, groups, or IAM roles', '', 40),
 	('General IT Request', 'Anything else the ITSM team should handle', '', 50)
 ON CONFLICT (name) DO NOTHING;
+
+-- Module settings (phase 2): public intake toggle, AI triage, StepFlow relay.
+-- The handler upserts values at runtime; the StepFlow token is write-only.
+INSERT INTO system_settings(key, value, value_type, description, category) VALUES
+	('itsm.public_enabled', 'false', 'boolean', 'Serve the unauthenticated public ITSM intake page', 'itsm'),
+	('itsm.ai_triage_enabled', 'false', 'boolean', 'Run AI triage on public tickets (manual run and background poller)', 'itsm'),
+	('itsm.ai_triage_prompt', '', 'string', 'Custom system prompt for the ITSM triage agent (empty = built-in default)', 'itsm'),
+	('itsm.stepflow_url', '', 'string', 'StepFlowBuilder webhook URL that receives itsm.ticket.triaged events', 'itsm'),
+	('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm')
+ON CONFLICT (key) DO NOTHING;
 
 -- Built-in helpdesk group + module grants. groups.name is NOT unique, so the
 -- group row uses the p3m.sql-proven INSERT ... SELECT ... WHERE NOT EXISTS

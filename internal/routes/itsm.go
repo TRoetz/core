@@ -41,4 +41,18 @@ func RegisterITSMDoutes(deps *Deps) {
 
 	// Assignee picker source (itsm.view holders must not need users:read).
 	api.HandleH("GET /itsm/user-options", auth(itsmView(http.HandlerFunc(deps.ITSM.ListUserOptions))))
+
+	// Public intake webform (phase 2): unauthenticated and rate-limited like
+	// the portal/SMS public forms; tickets land in the AI triage queue.
+	api.HandleH("GET /itsm/public/config", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicConfig)))
+	api.HandleH("POST /itsm/public/tickets", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicCreateTicket)))
+
+	// Module configuration (public-page toggle, AI triage, StepFlow webhook).
+	// Reads need itsm.view; writes need itsm.manage and are audited.
+	api.HandleH("GET /itsm/config", auth(itsmView(http.HandlerFunc(deps.ITSM.GetConfig))))
+	api.HandleH("PUT /itsm/config", auth(itsmManage(http.HandlerFunc(deps.ITSM.UpdateConfig))))
+
+	// AI triage queue + synchronous triage run (manage-only, audited).
+	api.HandleH("GET /itsm/triage", auth(itsmManage(http.HandlerFunc(deps.ITSM.TriageQueue))))
+	api.HandleH("POST /itsm/tickets/{id}/triage", auth(itsmManage(http.HandlerFunc(deps.ITSM.RunTriage))))
 }

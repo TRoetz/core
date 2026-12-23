@@ -6,9 +6,11 @@
   import PageHeader from '../../layout/PageHeader.svelte';
   import { permissionStore } from '../../stores/permissions.svelte.js';
   import { t } from '../../stores/i18n.svelte.js';
+  import ITSMConfigTab from './ITSMConfigTab.svelte';
   import ITSMOverview from './ITSMOverview.svelte';
   import ITSMTicketTypes from './ITSMTicketTypes.svelte';
   import ITSMTickets from './ITSMTickets.svelte';
+  import ITSMTriageQueue from './ITSMTriageQueue.svelte';
 
   let activeTab = $state('overview');
   let loading = $state(true);
@@ -18,10 +20,11 @@
 
   const canManage = $derived($permissionStore.canManageITSM);
 
-  // The types tab is manage-only; if access is revoked while it is open, fall
-  // back to the overview instead of rendering a dead tab.
+  // The manage-only tabs are hidden when access is revoked while one is
+  // open; fall back to the overview instead of rendering a dead tab.
+  const MANAGE_TABS = new Set(['triage', 'types', 'config']);
   $effect(() => {
-    if (!canManage && activeTab === 'types') {
+    if (!canManage && MANAGE_TABS.has(activeTab)) {
       activeTab = 'overview';
     }
   });
@@ -29,7 +32,13 @@
   const tabs = $derived([
     { id: 'overview', labelKey: 'itsm.overviewTab' },
     { id: 'tickets', labelKey: 'itsm.ticketsTab' },
-    ...(canManage ? [{ id: 'types', labelKey: 'itsm.typesTab' }] : []),
+    ...(canManage
+      ? [
+          { id: 'triage', labelKey: 'itsm.triageTab' },
+          { id: 'types', labelKey: 'itsm.typesTab' },
+          { id: 'config', labelKey: 'itsm.configTab' },
+        ]
+      : []),
   ]);
 
   async function loadTypes() {
@@ -86,8 +95,12 @@
     <ITSMOverview />
   {:else if activeTab === 'tickets'}
     <ITSMTickets {types} {canManage} onRefreshed={loadTypes} />
+  {:else if canManage && activeTab === 'triage'}
+    <ITSMTriageQueue {types} />
   {:else if canManage && activeTab === 'types'}
     <ITSMTicketTypes {types} onRefreshed={loadTypes} />
+  {:else if canManage && activeTab === 'config'}
+    <ITSMConfigTab />
   {/if}
 {/if}
 

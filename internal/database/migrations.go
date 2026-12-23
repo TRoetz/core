@@ -5248,6 +5248,12 @@ var Catalog = []Migration{
 		Name:          "Add ITSM ticket management module tables",
 		CheckSQLite:   sqliteTableCheck("itsm_tickets"),
 		CheckPostgres: pgTableCheck("itsm_tickets"),
+		// ReconcileChecksum: the phase-2 intake edits (nullable created_by /
+		// author_id, source + triage columns, settings seeds) changed the
+		// embedded itsm.sql / itsm_postgres.sql bodies after this migration
+		// shipped; already-stamped rows advance their checksum instead of
+		// mismatching. The body itself is unchanged and never reruns.
+		ReconcileChecksum: true,
 		// The permission rows are seeded BEFORE the module schema: itsm.sql's
 		// built-in ITSM group grants join on itsm.view / itsm.manage. Fresh
 		// installs skip this entry via the table check and get the rows from
@@ -5262,6 +5268,163 @@ var Catalog = []Migration{
 				('itsm.manage', 'Manage ITSM Module', 'Can triage, assign, and manage ITSM tickets and ticket types', 'global', false)
 			ON CONFLICT (permission_key) DO NOTHING;` + itsmSchemaPostgres,
 	},
+	{
+		// Phase 2: public intake + AI triage. SQLite cannot drop NOT NULL or
+		// add CHECK-constrained columns in place safely, so both itsm tables
+		// are rebuilt with foreign_keys toggled outside the transaction;
+		// Postgres alters in place. The settings seed is idempotent on both.
+		Version:         "20261224_itsm_public_intake",
+		Name:            "ITSM: public intake, AI triage columns, and module settings",
+		CheckSQLiteFn:   checkITSMPublicIntakeSQLite,
+		CheckPostgresFn: checkITSMPublicIntakePostgres,
+		SQLite:          "applySQLiteITSMPublicIntake:v1",
+		ApplySQLite:     applySQLiteITSMPublicIntake,
+		Postgres: `
+			ALTER TABLE itsm_tickets ALTER COLUMN created_by DROP NOT NULL;
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'internal' CHECK (source IN ('internal', 'public'));
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS triage_state TEXT NOT NULL DEFAULT 'none' CHECK (triage_state IN ('none', 'pending', 'triaged', 'failed'));
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS triage_summary TEXT NOT NULL DEFAULT '';
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS triage_at TIMESTAMPTZ;
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS triage_stepflow_status TEXT NOT NULL DEFAULT '';
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS triage_error TEXT NOT NULL DEFAULT '';
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_triage_state ON itsm_tickets(triage_state);
+			ALTER TABLE itsm_ticket_comments ALTER COLUMN author_id DROP NOT NULL;
+			INSERT INTO system_settings(key, value, value_type, description, category) VALUES
+				('itsm.public_enabled', 'false', 'boolean', 'Serve the unauthenticated public ITSM intake page', 'itsm'),
+				('itsm.ai_triage_enabled', 'false', 'boolean', 'Run AI triage on public tickets (manual run and background poller)', 'itsm'),
+				('itsm.ai_triage_prompt', '', 'string', 'Custom system prompt for the ITSM triage agent (empty = built-in default)', 'itsm'),
+				('itsm.stepflow_url', '', 'string', 'StepFlowBuilder webhook URL that receives itsm.ticket.triaged events', 'itsm'),
+				('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm')
+			ON CONFLICT (key) DO NOTHING;`,
+	},
+}
+
+// checkITSMPublicIntakeSQLite reports whether the ITSM phase-2 effect is
+// present: itsm_tickets carries the source column. Fresh installs get every
+// phase-2 column from the schema files, so they stamp without running.
+func checkITSMPublicIntakeSQLite(db Database) (bool, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('itsm_tickets') WHERE name = 'source'`).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// checkITSMPublicIntakePostgres is the PostgreSQL counterpart of
+// checkITSMPublicIntakeSQLite.
+func checkITSMPublicIntakePostgres(db Database) (bool, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'itsm_tickets' AND column_name = 'source'`).Scan(&count); err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// applySQLiteITSMPublicIntake rebuilds itsm_tickets and itsm_ticket_comments
+// for SQLite: created_by / author_id become nullable, the six triage/source
+// columns are added with their CHECK constraints, the indexes are restored,
+// and the module settings are seeded. SQLite cannot drop NOT NULL or widen a
+// CHECK in place, and DROP TABLE under an enabled foreign_keys pragma would
+// cascade through the comments FK, so the rebuild runs with foreign_keys
+// disabled outside its transaction (same pattern as applySQLiteSRMBusinessID).
+func applySQLiteITSMPublicIntake(db Database) (retErr error) {
+	sqliteDB, ok := db.(*SQLiteDB)
+	if !ok {
+		return fmt.Errorf("expected SQLite database, got %T", db)
+	}
+
+	ctx := context.Background()
+	conn, err := sqliteDB.writeConn.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("acquire SQLite write connection: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+
+	var foreignKeysEnabled bool
+	if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&foreignKeysEnabled); err != nil {
+		return fmt.Errorf("read foreign_keys pragma: %w", err)
+	}
+	if foreignKeysEnabled {
+		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=OFF"); err != nil {
+			return fmt.Errorf("disable foreign keys: %w", err)
+		}
+		defer func() {
+			if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys=ON"); retErr == nil && err != nil {
+				retErr = fmt.Errorf("restore foreign keys: %w", err)
+			}
+		}()
+	}
+
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin itsm public intake rebuild: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	statements := []string{
+		`CREATE TABLE itsm_tickets_phase2 (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			title TEXT NOT NULL,
+			description TEXT NOT NULL DEFAULT '',
+			ticket_type_id INTEGER NOT NULL REFERENCES itsm_ticket_types(id) ON DELETE RESTRICT,
+			status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'pending', 'resolved', 'closed', 'cancelled')),
+			priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high', 'critical')),
+			requester_name TEXT NOT NULL DEFAULT '',
+			requester_email TEXT NOT NULL DEFAULT '',
+			assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+			created_by INTEGER REFERENCES users(id) ON DELETE RESTRICT,
+			source TEXT NOT NULL DEFAULT 'internal' CHECK (source IN ('internal', 'public')),
+			triage_state TEXT NOT NULL DEFAULT 'none' CHECK (triage_state IN ('none', 'pending', 'triaged', 'failed')),
+			triage_summary TEXT NOT NULL DEFAULT '',
+			triage_at DATETIME,
+			triage_stepflow_status TEXT NOT NULL DEFAULT '',
+			triage_error TEXT NOT NULL DEFAULT '',
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`INSERT INTO itsm_tickets_phase2 (id, title, description, ticket_type_id, status, priority,
+			requester_name, requester_email, assignee_id, created_by,
+			source, triage_state, triage_summary, triage_at, triage_stepflow_status, triage_error,
+			created_at, updated_at)
+		SELECT id, title, description, ticket_type_id, status, priority,
+			requester_name, requester_email, assignee_id, created_by,
+			'internal', 'none', '', NULL, '', '',
+			created_at, updated_at FROM itsm_tickets`,
+		`DROP TABLE itsm_tickets`,
+		`ALTER TABLE itsm_tickets_phase2 RENAME TO itsm_tickets`,
+		`CREATE INDEX IF NOT EXISTS idx_itsm_tickets_status ON itsm_tickets(status)`,
+		`CREATE INDEX IF NOT EXISTS idx_itsm_tickets_type ON itsm_tickets(ticket_type_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee ON itsm_tickets(assignee_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_itsm_tickets_triage_state ON itsm_tickets(triage_state)`,
+		`CREATE TABLE itsm_ticket_comments_phase2 (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			ticket_id INTEGER NOT NULL REFERENCES itsm_tickets(id) ON DELETE CASCADE,
+			author_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+			body TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`INSERT INTO itsm_ticket_comments_phase2 (id, ticket_id, author_id, body, created_at)
+			SELECT id, ticket_id, author_id, body, created_at FROM itsm_ticket_comments`,
+		`DROP TABLE itsm_ticket_comments`,
+		`ALTER TABLE itsm_ticket_comments_phase2 RENAME TO itsm_ticket_comments`,
+		`CREATE INDEX IF NOT EXISTS idx_itsm_comments_ticket ON itsm_ticket_comments(ticket_id)`,
+		`INSERT OR IGNORE INTO system_settings(key, value, value_type, description, category) VALUES
+			('itsm.public_enabled', 'false', 'boolean', 'Serve the unauthenticated public ITSM intake page', 'itsm'),
+			('itsm.ai_triage_enabled', 'false', 'boolean', 'Run AI triage on public tickets (manual run and background poller)', 'itsm'),
+			('itsm.ai_triage_prompt', '', 'string', 'Custom system prompt for the ITSM triage agent (empty = built-in default)', 'itsm'),
+			('itsm.stepflow_url', '', 'string', 'StepFlowBuilder webhook URL that receives itsm.ticket.triaged events', 'itsm'),
+			('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm')`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("apply itsm public intake rebuild: %w", err)
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit itsm public intake rebuild: %w", err)
+	}
+	return nil
 }
 
 // checkP3MDecisionARBSQLite reports whether the P3M decision/ARB migration's
