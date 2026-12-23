@@ -25,6 +25,7 @@
     /** @type {Array<Record<string, any>>} */
     types = [],
     canManage = false,
+    onRefreshed = () => {},
   } = $props();
 
   let filterStatus = $state('');
@@ -84,6 +85,13 @@
     } finally {
       loading = false;
     }
+  }
+
+  // Ticket create, delete, and retype change the per-type ticket counts shown
+  // in the manage tab, so refresh the catalogue alongside the list reload.
+  function handleTicketMutated() {
+    load();
+    onRefreshed();
   }
 
   let searchTimer = null;
@@ -227,7 +235,7 @@
   {/if}
 </div>
 
-<ITSMTicketForm bind:isOpen={createOpen} {types} onsuccess={load} />
+<ITSMTicketForm bind:isOpen={createOpen} {types} onsuccess={handleTicketMutated} />
 
 {#if detailTicketId != null}
   <ITSMTicketDetail
@@ -235,6 +243,6 @@
     {canManage}
     {types}
     onclose={() => (detailTicketId = null)}
-    onUpdated={load}
+    onUpdated={handleTicketMutated}
   />
 {/if}

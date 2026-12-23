@@ -85,7 +85,7 @@
   {#if activeTab === 'overview'}
     <ITSMOverview />
   {:else if activeTab === 'tickets'}
-    <ITSMTickets {types} {canManage} />
+    <ITSMTickets {types} {canManage} onRefreshed={loadTypes} />
   {:else if canManage && activeTab === 'types'}
     <ITSMTicketTypes {types} onRefreshed={loadTypes} />
   {/if}
