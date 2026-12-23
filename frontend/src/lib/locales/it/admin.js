@@ -44,9 +44,14 @@ export default {
       communication: 'Comunicazione',
       assetManagement: 'Gestione asset',
       system: 'Sistema',
+      itsm: 'ITSM',
     },
 
     adminItems: {
+      itsm: {
+        title: 'Impostazioni ITSM',
+        description: 'Pagina pubblica di segnalazione, triage IA, webhook StepFlow e catalogo dei tipi',
+      },
       customFields: { title: 'Campi personalizzati', description: 'Gestisci le definizioni dei campi personalizzati' },
       screens: { title: 'Schermate', description: 'Configura schermate e layout dei moduli' },
       hierarchyLevels: {

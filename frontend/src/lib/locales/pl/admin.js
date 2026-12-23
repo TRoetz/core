@@ -67,10 +67,15 @@ export default {
       communication: 'Komunikacja',
       assetManagement: 'Zarządzanie zasobami',
       system: 'System',
+      itsm: 'ITSM',
     },
 
     // Etykiety i opisy pozycji panelu administracyjnego (dla Admin.svelte)
     adminItems: {
+      itsm: {
+        title: 'Ustawienia ITSM',
+        description: 'Publiczna strona zgłoszeń, triaż AI, webhook StepFlow i katalog typów zgłoszeń',
+      },
       general: { title: 'Ogólne', description: 'Konfiguracja całej instancji, np. tytuł witryny' },
       customFields: { title: 'Pola niestandardowe', description: 'Zarządzaj definicjami pól niestandardowych' },
       screens: { title: 'Ekrany', description: 'Konfiguruj ekrany i układy formularzy' },

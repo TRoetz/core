@@ -6,9 +6,7 @@
   import PageHeader from '../../layout/PageHeader.svelte';
   import { permissionStore } from '../../stores/permissions.svelte.js';
   import { t } from '../../stores/i18n.svelte.js';
-  import ITSMConfigTab from './ITSMConfigTab.svelte';
   import ITSMOverview from './ITSMOverview.svelte';
-  import ITSMTicketTypes from './ITSMTicketTypes.svelte';
   import ITSMTickets from './ITSMTickets.svelte';
   import ITSMTriageQueue from './ITSMTriageQueue.svelte';
 
@@ -22,7 +20,7 @@
 
   // The manage-only tabs are hidden when access is revoked while one is
   // open; fall back to the overview instead of rendering a dead tab.
-  const MANAGE_TABS = new Set(['triage', 'types', 'config']);
+  const MANAGE_TABS = new Set(['triage']);
   $effect(() => {
     if (!canManage && MANAGE_TABS.has(activeTab)) {
       activeTab = 'overview';
@@ -35,8 +33,6 @@
     ...(canManage
       ? [
           { id: 'triage', labelKey: 'itsm.triageTab' },
-          { id: 'types', labelKey: 'itsm.typesTab' },
-          { id: 'config', labelKey: 'itsm.configTab' },
         ]
       : []),
   ]);
@@ -97,10 +93,6 @@
     <ITSMTickets {types} {canManage} onRefreshed={loadTypes} />
   {:else if canManage && activeTab === 'triage'}
     <ITSMTriageQueue {types} />
-  {:else if canManage && activeTab === 'types'}
-    <ITSMTicketTypes {types} onRefreshed={loadTypes} />
-  {:else if canManage && activeTab === 'config'}
-    <ITSMConfigTab />
   {/if}
 {/if}
 

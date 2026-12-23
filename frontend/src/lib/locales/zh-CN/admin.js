@@ -54,8 +54,13 @@ export default {
       communication: '沟通',
       assetManagement: '资产管理',
       system: '系统',
+      itsm: 'ITSM',
     },
     adminItems: {
+      itsm: {
+        title: 'ITSM 设置',
+        description: '公共报障页面、AI 分派、StepFlow webhook 和请求类型目录',
+      },
       general: { title: '常规', description: '实例级配置，例如站点标题' },
       customFields: { title: '自定义字段', description: '管理自定义字段定义' },
       screens: { title: '屏幕', description: '配置表单屏幕和布局' },

@@ -41,8 +41,13 @@ export default {
       communication: 'Comunicação',
       assetManagement: 'Gestão de Ativos',
       system: 'System',
+      itsm: 'ITSM',
     },
     adminItems: {
+      itsm: {
+        title: 'Configurações de ITSM',
+        description: 'Página pública de chamados, triagem com IA, webhook StepFlow e catálogo de tipos',
+      },
       customFields: {
         title: 'Campos Personalizados',
         description: 'Gerenciar definições de campos personalizados',

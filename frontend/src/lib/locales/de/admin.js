@@ -58,8 +58,13 @@ export default {
       communication: 'Kommunikation',
       assetManagement: 'Asset-Verwaltung',
       system: 'System',
+      itsm: 'ITSM',
     },
     adminItems: {
+      itsm: {
+        title: 'ITSM-Einstellungen',
+        description: 'Öffentliche Meldeseite, KI-Triage, StepFlow-Webhook und Meldungskategorien',
+      },
       general: {
         title: 'Allgemein',
         description: 'Instanzweite Konfiguration wie der Seitentitel',

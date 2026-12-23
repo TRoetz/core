@@ -66,9 +66,14 @@ export default {
       "usersAccess": "کاربران و دسترسی",
       "communication": "ارتباط",
       "assetManagement": "مدیریت دارایی",
-      "system": "سیستم"
+      "system": "سیستم",
+      "itsm": "ITSM"
     },
     "adminItems": {
+      "itsm": {
+        "title": "تنظیمات ITSM",
+        "description": "صفحه ثبت عمومی، تریاژ هوش مصنوعی، وب‌هوک StepFlow و فهرست انواع درخواست"
+      },
       "general": {
         "title": "عمومی",
         "description": "پیکربندی سطح نمونه، مانند عنوان سایت"

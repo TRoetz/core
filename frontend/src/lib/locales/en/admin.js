@@ -67,6 +67,7 @@ export default {
       communication: 'Communication',
       assetManagement: 'Asset Management',
       p3m: 'P3M',
+      itsm: 'ITSM',
       system: 'System',
     },
 
@@ -102,6 +103,10 @@ export default {
       p3mFinanceSync: {
         title: 'P3M Finance Sync',
         description: 'Import and reconcile finance system exports (CSV) against P3M projects',
+      },
+      itsm: {
+        title: 'ITSM settings',
+        description: 'Public intake page, AI triage, StepFlow webhook, and the request-type catalogue',
       },
       p3mAlertRules: {
         title: 'P3M Financial Alerts',

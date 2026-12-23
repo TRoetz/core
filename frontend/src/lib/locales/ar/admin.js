@@ -42,8 +42,13 @@ export default {
       communication: 'التواصل',
       assetManagement: 'إدارة الأصول',
       system: 'النظام',
+      itsm: 'ITSM',
     },
     adminItems: {
+      itsm: {
+        title: 'إعدادات ITSM',
+        description: 'صفحة التسجيل العامة، الفرز بالذكاء الاصطناعي، ويب هوك StepFlow وكتالوج أنواع الطلبات',
+      },
       customFields: {
         title: 'الحقول المخصصة',
         description: 'إدارة تعريفات الحقول المخصصة',

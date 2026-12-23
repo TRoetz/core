@@ -45,6 +45,7 @@ export const ADMIN_COMPONENT_LOADERS = {
   'p3m-alert-rules': () => import('../settings/P3MAlertRulesSettings.svelte'),
   'p3m-lifecycle': () => import('../settings/P3MLifecycleSettings.svelte'),
   'p3m-gate-templates': () => import('../settings/P3MGateTemplateManager.svelte'),
+  itsm: () => import('../settings/ITSMAdminSettings.svelte'),
 };
 
 export function getAdminComponentProps(componentKey, loadedExtensions) {

@@ -63,9 +63,14 @@ export default {
       communication: 'Коммуникации',
       assetManagement: 'Управление ресурсами',
       system: 'Система',
+      itsm: 'ITSM',
     },
 
     adminItems: {
+      itsm: {
+        title: 'Настройки ITSM',
+        description: 'Публичная страница заявок, ИИ-триаж, вебхук StepFlow и каталог типов заявок',
+      },
       general: {
         title: 'Общие',
         description: 'Общесистемные настройки, например название сайта',

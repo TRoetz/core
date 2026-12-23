@@ -49,9 +49,14 @@ export default {
       "usersAccess": "사용자 및 접근 권한",
       "communication": "커뮤니케이션",
       "assetManagement": "자산 관리",
-      "system": "시스템"
+      "system": "시스템",
+      "itsm": "ITSM"
     },
     "adminItems": {
+      "itsm": {
+        "title": "ITSM 설정",
+        "description": "공개 접수 페이지, AI 트리아지, StepFlow 웹훅, 요청 유형 목록"
+      },
       "customFields": {
         "title": "사용자 정의 필드",
         "description": "사용자 정의 필드 정의 관리"

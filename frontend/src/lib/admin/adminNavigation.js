@@ -30,6 +30,7 @@ import IconSettings2 from '@tabler/icons-svelte-runes/icons/settings-2';
 import IconShield from '@tabler/icons-svelte-runes/icons/shield';
 import IconShieldLock from '@tabler/icons-svelte-runes/icons/shield-lock';
 import IconStack2 from '@tabler/icons-svelte-runes/icons/stack-2';
+import IconTicket from '@tabler/icons-svelte-runes/icons/ticket';
 import IconUserCheck from '@tabler/icons-svelte-runes/icons/user-check';
 import IconUserStar from '@tabler/icons-svelte-runes/icons/user-star';
 import IconUsers from '@tabler/icons-svelte-runes/icons/users';
@@ -332,6 +333,19 @@ export const adminGroups = [
         labelKey: 'settings.adminItems.p3mGateTemplates.title',
         icon: IconFileText,
         descriptionKey: 'settings.adminItems.p3mGateTemplates.description',
+      },
+    ],
+  },
+  {
+    id: 'itsm',
+    labelKey: 'settings.adminGroups.itsm',
+    icon: IconTicket,
+    items: [
+      {
+        id: 'itsm',
+        labelKey: 'settings.adminItems.itsm.title',
+        icon: IconTicket,
+        descriptionKey: 'settings.adminItems.itsm.description',
       },
     ],
   },

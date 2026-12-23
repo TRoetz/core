@@ -66,6 +66,7 @@ export default {
       communication: 'Communication',
       assetManagement: 'Gestion des actifs',
       p3m: 'P3M',
+      itsm: 'ITSM',
       system: 'Système',
     },
 
@@ -100,6 +101,10 @@ export default {
       p3mFinanceSync: {
         title: 'Synchronisation financière P3M',
         description: 'Import et rapprochement des exports du système financier (CSV) avec les projets P3M',
+      },
+      itsm: {
+        title: 'Paramètres ITSM',
+        description: 'Portail public, tri par IA, webhook StepFlow et catalogue des types de demandes',
       },
       p3mAlertRules: {
         title: 'Alertes financières P3M',
