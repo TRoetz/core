@@ -25,9 +25,9 @@ import (
 // workflow, and per-ticket comment threads.
 type ITSMHandler struct {
 	db           database.Database
-	llmManager   llmFeatureResolver // AI triage; nil until SetLLMManager wiring (server.go)
+	llmManager   llmFeatureResolver                // AI triage; nil until SetLLMManager wiring (server.go)
 	assetService *services.AssetApplicationService // CMDB CI picker; nil until SetAssetService wiring (server.go)
-	triagePoller *itsmTriagePoller  // background pending-public-ticket triage (itsm_triage.go)
+	triagePoller *itsmTriagePoller                 // background pending-public-ticket triage (itsm_triage.go)
 }
 
 func NewITSMHandler(db database.Database) *ITSMHandler {
@@ -440,12 +440,14 @@ func (h *ITSMHandler) CreateTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name         string `json:"name"`
-		Description  string `json:"description"`
-		Icon         string `json:"icon"`
-		Color        string `json:"color"`
-		DisplayOrder *int   `json:"display_order,omitempty"`
-		IsActive     *bool  `json:"is_active,omitempty"`
+		Name             string `json:"name"`
+		Description      string `json:"description"`
+		Icon             string `json:"icon"`
+		Color            string `json:"color"`
+		DisplayOrder     *int   `json:"display_order,omitempty"`
+		IsActive         *bool  `json:"is_active,omitempty"`
+		AssetTypeIDs     []int  `json:"asset_type_ids"`
+		AssetCategoryIDs []int  `json:"asset_category_ids"`
 	}
 	if err := newJSONDecoder(w, r).Decode(&in); err != nil {
 		respondBadRequest(w, r, "Invalid request body")
@@ -523,12 +525,14 @@ func (h *ITSMHandler) UpdateTicketType(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var in struct {
-		Name         *string `json:"name,omitempty"`
-		Description  *string `json:"description,omitempty"`
-		Icon         *string `json:"icon,omitempty"`
-		Color        *string `json:"color,omitempty"`
-		DisplayOrder *int    `json:"display_order,omitempty"`
-		IsActive     *bool   `json:"is_active,omitempty"`
+		Name             *string `json:"name,omitempty"`
+		Description      *string `json:"description,omitempty"`
+		Icon             *string `json:"icon,omitempty"`
+		Color            *string `json:"color,omitempty"`
+		DisplayOrder     *int    `json:"display_order,omitempty"`
+		IsActive         *bool   `json:"is_active,omitempty"`
+		AssetTypeIDs     []int   `json:"asset_type_ids"`
+		AssetCategoryIDs []int   `json:"asset_category_ids"`
 	}
 	if err := newJSONDecoder(w, r).Decode(&in); err != nil {
 		respondBadRequest(w, r, "Invalid request body")

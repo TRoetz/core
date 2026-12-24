@@ -2217,6 +2217,8 @@ type AssetListFilter struct {
 	SetID                int
 	AssetTypeID          string // raw string from query param (empty for no filter)
 	CategoryID           string // raw string; if set and IncludeSubcategories is true, recursive CTE is used
+	AssetTypeIDs         []int  // ITSM CI-picker scoping: restrict to these asset types (ORed with CategoryIDs)
+	CategoryIDs          []int  // ITSM CI-picker scoping: restrict to these categories
 	IncludeSubcategories bool
 	StatusID             string // raw string
 	Search               string
