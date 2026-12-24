@@ -55,6 +55,7 @@ func RegisterITSMDoutes(deps *Deps) {
 	// the portal/SMS public forms; tickets land in the AI triage queue.
 	api.HandleH("GET /itsm/public/config", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicConfig)))
 	api.HandleH("POST /itsm/public/tickets", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicCreateTicket)))
+	api.HandleH("GET /itsm/public/asset-search", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicSearchAssets)))
 
 	// Module configuration (public-page toggle, AI triage, StepFlow webhook).
 	// Reads need itsm.view; writes need itsm.manage and are audited.

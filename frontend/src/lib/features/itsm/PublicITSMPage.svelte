@@ -27,6 +27,19 @@
   /** @type {{ id: number | string, reference: string } | null} */
   let created = $state(null);
 
+  // CMDB picker state (scope-filtered, unauthenticated endpoint).
+  let assetQuery = $state('');
+  /** @type {Array<Record<string, any>>} */
+  let assetResults = $state([]);
+  /** @type {{ id: number | string, title: string, asset_tag?: string } | null} */
+  let assetSelected = $state(null);
+  let assetSearching = $state(false);
+  let assetOpen = $state(false);
+  let assetSearched = $state(false);
+  let assetTimer = 0;
+
+  const assetScopeHint = $derived((selectedType?.asset_scope ?? []).join(', '));
+
   const submitDisabled = $derived(
     !formTitle.trim() || !formName.trim() || !formEmail.trim() || submitting || created != null
   );
@@ -63,6 +76,52 @@
     formEmail = '';
     formError = '';
     created = null;
+    assetQuery = '';
+    assetResults = [];
+    assetSelected = null;
+    assetOpen = false;
+    assetSearched = false;
+    clearTimeout(assetTimer);
+  }
+
+  function onAssetInput(value) {
+    assetQuery = value;
+    clearTimeout(assetTimer);
+    const q = assetQuery.trim();
+    assetSearched = false;
+    if (!q || assetSelected) {
+      assetResults = [];
+      assetOpen = false;
+      assetSearching = false;
+      return;
+    }
+    assetTimer = setTimeout(async () => {
+      assetSearching = true;
+      try {
+        assetResults = (await itsmApi.publicAssetSearch(q, selectedType?.id)) ?? [];
+        assetOpen = assetResults.length > 0;
+      } catch {
+        assetResults = [];
+        assetOpen = false;
+      } finally {
+        assetSearching = false;
+        assetSearched = true;
+      }
+    }, 250);
+  }
+
+  function pickAsset(asset) {
+    assetSelected = asset;
+    assetQuery = asset.title;
+    assetResults = [];
+    assetOpen = false;
+  }
+
+  function clearAsset() {
+    assetSelected = null;
+    assetQuery = '';
+    assetResults = [];
+    assetSearched = false;
   }
 
   async function submit() {
@@ -74,6 +133,7 @@
         title: formTitle.trim(),
         description: formDescription.trim(),
         ticket_type_id: selectedType.id,
+        asset_id: assetSelected?.id,
         requester_name: formName.trim(),
         requester_email: formEmail.trim(),
       });
@@ -219,6 +279,69 @@
           ></textarea>
         </div>
 
+
+        <div class="relative">
+          <label
+            class="mb-1 block text-sm font-medium text-[var(--ds-text-subtle,#6b778c)]"
+            for="itsm-public-asset"
+          >
+            {t('itsm.fieldAsset')}
+          </label>
+          <input
+            id="itsm-public-asset"
+            class="w-full rounded-md border px-3 py-2 text-sm"
+            style="border-color: var(--ds-border,#e5e7eb); background-color: var(--ds-background-input,#ffffff); color: var(--ds-text,#111827);"
+            value={assetQuery}
+            oninput={(e) => onAssetInput(e.currentTarget.value)}
+            placeholder={t('itsm.assetSearchPlaceholder')}
+            data-testid="itsm-public-asset"
+          />
+          {#if assetScopeHint}
+            <p class="mt-1 text-xs text-[var(--ds-text-subtle,#6b778c)]" data-testid="itsm-public-asset-scope">
+              {t('itsm.cmdbScope')}: {assetScopeHint}
+            </p>
+          {/if}
+          {#if assetSelected}
+            <button
+              type="button"
+              class="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+              style="border-color: var(--ds-border,#e5e7eb); color: var(--ds-text,#111827);"
+              onclick={clearAsset}
+              data-testid="itsm-public-asset-clear"
+            >
+              {assetSelected.title}
+              {assetSelected.asset_tag ? ` · ${assetSelected.asset_tag}` : ''}
+              <span aria-hidden="true">×</span>
+            </button>
+          {:else if assetOpen}
+            <ul
+              class="absolute z-10 mt-1 max-h-56 w-full overflow-y-auto rounded-md border shadow-lg"
+              style="border-color: var(--ds-border,#e5e7eb); background-color: var(--ds-surface-raised,#ffffff);"
+              data-testid="itsm-public-asset-results"
+            >
+              {#each assetResults as asset (asset.id)}
+                <li>
+                  <button
+                    type="button"
+                    class="block w-full px-3 py-2 text-left text-sm hover:bg-[var(--ds-background-neutral-hovered,#f3f4f6)]"
+                    style="color: var(--ds-text,#111827);"
+                    onclick={() => pickAsset(asset)}
+                  >
+                    <span class="font-medium">{asset.title}</span>
+                    {#if asset.asset_tag}
+                      <span class="ml-2 font-mono text-xs" style="color: var(--ds-text-subtle,#6b778c);">{asset.asset_tag}</span>
+                    {/if}
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          {:else if assetSearched && assetResults.length === 0 && assetQuery.trim()}
+            <p class="mt-1 text-xs text-[var(--ds-text-subtle,#6b778c)]">{t('itsm.assetNoResults')}</p>
+          {/if}
+          {#if assetSearching}
+            <p class="mt-1 text-xs text-[var(--ds-text-subtle,#6b778c)]">{t('common.loading')}</p>
+          {/if}
+        </div>
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label

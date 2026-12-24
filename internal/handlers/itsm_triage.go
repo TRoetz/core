@@ -288,6 +288,26 @@ func (h *ITSMHandler) PublicConfig(w http.ResponseWriter, r *http.Request) {
 		respondInternalError(w, r, err)
 		return
 	}
+	// Attach the CMDB scope names per type so the public form can hint which
+	// configuration items apply (names only; no IDs beyond what the scoped
+	// search endpoint already exposes).
+	for i := range types {
+		at, ac, err := h.itsmTicketTypeAssetRefs(r.Context(), types[i].ID)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		scope := make([]string, 0, len(at)+len(ac))
+		for _, ref := range at {
+			scope = append(scope, ref.Name)
+		}
+		for _, ref := range ac {
+			scope = append(scope, ref.Name)
+		}
+		if len(scope) > 0 {
+			types[i].AssetScope = scope
+		}
+	}
 	respondJSONOK(w, models.ITSMPublicConfig{Enabled: true, Types: types})
 }
 
@@ -313,6 +333,7 @@ func (h *ITSMHandler) PublicCreateTicket(w http.ResponseWriter, r *http.Request)
 		Title          string `json:"title"`
 		Description    string `json:"description"`
 		TicketTypeID   int    `json:"ticket_type_id"`
+		AssetID        int    `json:"asset_id"`
 		RequesterName  string `json:"requester_name"`
 		RequesterEmail string `json:"requester_email"`
 	}
@@ -348,6 +369,21 @@ func (h *ITSMHandler) PublicCreateTicket(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// The CMDB link is optional; a positive id must reference an existing
+	// asset (same contract as the staff ticket form).
+	var assetID any
+	if in.AssetID > 0 {
+		var exists bool
+		if err := h.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assets WHERE id = ?)`, in.AssetID).Scan(&exists); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		if !exists {
+			respondBadRequest(w, r, "asset_id does not reference an existing configuration item")
+			return
+		}
+		assetID = in.AssetID
+	}
 	var typeActive bool
 	if err := h.db.QueryRowContext(ctx, `SELECT is_active FROM itsm_ticket_types WHERE id = ?`, in.TicketTypeID).Scan(&typeActive); err != nil {
 		if isNotFound(err) {
@@ -364,10 +400,10 @@ func (h *ITSMHandler) PublicCreateTicket(w http.ResponseWriter, r *http.Request)
 
 	res, err := h.db.ExecContext(ctx, `
 		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority,
-			requester_name, requester_email, created_by, source, triage_state)
-		VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'public', 'pending')`,
+			requester_name, requester_email, asset_id, created_by, source, triage_state)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 'public', 'pending')`,
 		in.Title, in.Description, in.TicketTypeID, models.ITSMTicketStatusOpen, models.ITMSPriorityMedium,
-		in.RequesterName, in.RequesterEmail)
+		in.RequesterName, in.RequesterEmail, assetID)
 	if err != nil {
 		respondInternalError(w, r, err)
 		return

@@ -444,7 +444,7 @@ func TestITSMTicketAssetLink(t *testing.T) {
 	st, b := admin.Get(t, "/api/itsm/asset-search?q=ThinkPad")
 	wantStatus(t, "GET", "/api/itsm/asset-search", st, b, http.StatusOK)
 	var options []struct {
-		ID       int `json:"id"`
+		ID       int    `json:"id"`
 		AssetTag string `json:"asset_tag"`
 	}
 	if err := json.Unmarshal(b, &options); err != nil {
@@ -625,5 +625,195 @@ func TestITSMTicketAssetLink(t *testing.T) {
 	})
 	if st != http.StatusBadRequest {
 		t.Fatalf("unknown asset_type_ids: got %d want 400: %s", st, snippet(b))
+	}
+}
+
+// TestITSMOpenAssetSearch covers the unauthenticated CMDB picker on the
+// public intake form: scope-gated search, minimal payload, and the disabled
+// gate.
+func TestITSMOpenAssetSearch(t *testing.T) {
+	admin := e2eEnv.admin
+	pub := newClient(e2eEnv.baseURL)
+
+	// Fixtures: a CMDB set with a Laptop type, one matching CI and one
+	// out-of-scope CI.
+	setRes, err := e2eEnv.db.Exec(`INSERT INTO asset_management_sets (name) VALUES (?)`, "E2E Public CMDB Set")
+	if err != nil {
+		t.Fatalf("insert asset set: %v", err)
+	}
+	setID, _ := setRes.LastInsertId()
+	typeRes, err := e2eEnv.db.Exec(`INSERT INTO asset_types (set_id, name) VALUES (?, ?)`, setID, "Laptop")
+	if err != nil {
+		t.Fatalf("insert asset type: %v", err)
+	}
+	laptopTypeID, _ := typeRes.LastInsertId()
+	assetRes, err := e2eEnv.db.Exec(`INSERT INTO assets (set_id, asset_type_id, title, asset_tag) VALUES (?, ?, ?, ?)`,
+		setID, laptopTypeID, "Public Scope ThinkPad", "PUB-CI-001")
+	if err != nil {
+		t.Fatalf("insert asset: %v", err)
+	}
+	assetID, _ := assetRes.LastInsertId()
+	otherRes, err := e2eEnv.db.Exec(`INSERT INTO assets (set_id, asset_type_id, title, asset_tag) VALUES (?, ?, ?, ?)`,
+		setID, laptopTypeID, "Public Scope ThinkPad Other", "PUB-CI-002")
+	if err != nil {
+		t.Fatalf("insert other asset: %v", err)
+	}
+	otherID, _ := otherRes.LastInsertId()
+	defer func() {
+		for _, id := range []int64{assetID, otherID} {
+			if _, err := e2eEnv.db.Exec(`DELETE FROM assets WHERE id = ?`, id); err != nil {
+				t.Errorf("cleanup asset %d: %v", id, err)
+			}
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_types WHERE id = ?`, laptopTypeID); err != nil {
+			t.Errorf("cleanup asset type: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_management_sets WHERE id = ?`, setID); err != nil {
+			t.Errorf("cleanup asset set: %v", err)
+		}
+	}()
+
+	// Ticket type scoped to the Laptop type; leave the public page enabled.
+	st, b := admin.Post(t, "/api/itsm/ticket-types", map[string]any{
+		"name":           "E2E Public Scope",
+		"asset_type_ids": []int{int(laptopTypeID)},
+	})
+	wantStatus(t, "POST", "/api/itsm/ticket-types (public scope)", st, b, http.StatusCreated)
+	var scopedType struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &scopedType); err != nil || scopedType.ID <= 0 {
+		t.Fatalf("scoped type has no id: %s", snippet(b))
+	}
+	defer func() {
+		if st, b := admin.Delete(t, "/api/itsm/ticket-types/"+strconv.Itoa(scopedType.ID)); st != http.StatusNoContent {
+			t.Errorf("cleanup scoped type: got %d: %s", st, snippet(b))
+		}
+	}()
+	if st, b := admin.Put(t, "/api/itsm/config", map[string]any{"public_enabled": true}); st != http.StatusOK {
+		t.Fatalf("enable public page: got %d: %s", st, snippet(b))
+	}
+
+	// An unscoped type never exposes the CMDB anonymously.
+	st, b = pub.Get(t, "/api/itsm/public/asset-search?q=ThinkPad")
+	wantStatus(t, "GET", "/api/itsm/public/asset-search (no type)", st, b, http.StatusBadRequest)
+	unscopedID := 0
+	st, b = pub.Get(t, "/api/itsm/public/config")
+	var cfg struct {
+		Types []struct {
+			ID int `json:"id"`
+		} `json:"types"`
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatalf("decode public config: %v", err)
+	}
+	for _, ty := range cfg.Types {
+		if ty.ID != scopedType.ID {
+			unscopedID = ty.ID
+			break
+		}
+	}
+	if unscopedID == 0 {
+		t.Fatal("no unscoped type available for the leak check")
+	}
+	st, b = pub.Get(t, "/api/itsm/public/asset-search?q=ThinkPad&ticket_type_id="+strconv.Itoa(unscopedID))
+	wantStatus(t, "GET", "/api/itsm/public/asset-search (unscoped type)", st, b, http.StatusOK)
+	var leaked []any
+	if err := json.Unmarshal(b, &leaked); err != nil || len(leaked) != 0 {
+		t.Fatalf("unscoped type leaked CIs anonymously: %s", snippet(b))
+	}
+
+	// The scoped type finds matching CIs; the payload stays minimal.
+	st, b = pub.Get(t, "/api/itsm/public/asset-search?q=ThinkPad&ticket_type_id="+strconv.Itoa(scopedType.ID))
+	wantStatus(t, "GET", "/api/itsm/public/asset-search (scoped)", st, b, http.StatusOK)
+	var raw []map[string]any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		t.Fatalf("invalid public search JSON: %v: %s", err, snippet(b))
+	}
+	if len(raw) != 2 {
+		t.Fatalf("scoped public search: want 2 CIs, got %d: %s", len(raw), snippet(b))
+	}
+	for _, opt := range raw {
+		if _, ok := opt["set_name"]; ok {
+			t.Fatalf("public search leaked set metadata: %s", snippet(b))
+		}
+		if _, ok := opt["asset_tag"]; !ok {
+			t.Fatalf("public search missing asset_tag: %s", snippet(b))
+		}
+	}
+
+	// A different keyword filters by title / tag, and the scope still holds.
+	st, b = pub.Get(t, "/api/itsm/public/asset-search?q=PUB-CI-002&ticket_type_id="+strconv.Itoa(scopedType.ID))
+	wantStatus(t, "GET", "/api/itsm/public/asset-search (by tag)", st, b, http.StatusOK)
+	var byTag []map[string]any
+	if err := json.Unmarshal(b, &byTag); err != nil || len(byTag) != 1 || byTag[0]["id"] != float64(otherID) {
+		t.Fatalf("tag search mismatch: %s", snippet(b))
+	}
+
+	// Submitting a public ticket with asset_id links the CI.
+	st, b = pub.Post(t, "/api/itsm/public/tickets", map[string]any{
+		"title":           "Public ticket with CI",
+		"ticket_type_id":  scopedType.ID,
+		"asset_id":        int(assetID),
+		"requester_name":  "Public Requester",
+		"requester_email": "public.ci@example.test",
+	})
+	wantStatus(t, "POST", "/api/itsm/public/tickets (with asset)", st, b, http.StatusCreated)
+	var linked struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &linked); err != nil {
+		t.Fatalf("decode linked ticket: %v", err)
+	}
+	defer func() {
+		if st, b := admin.Delete(t, "/api/itsm/tickets/"+strconv.Itoa(linked.ID)); st != http.StatusNoContent && st != http.StatusOK {
+			t.Errorf("cleanup linked ticket: got %d: %s", st, snippet(b))
+		}
+	}()
+	row := dbQueryOne(t, "SELECT asset_id FROM itsm_tickets WHERE id = ?", linked.ID)
+	if fmt.Sprintf("%v", row["asset_id"]) != fmt.Sprint(int(assetID)) {
+		t.Fatalf("public ticket asset_id = %v, want %d", row["asset_id"], assetID)
+	}
+
+	// A dangling asset reference is rejected like on the staff form.
+	st, b = pub.Post(t, "/api/itsm/public/tickets", map[string]any{
+		"title":           "Public ticket bad CI",
+		"ticket_type_id":  scopedType.ID,
+		"asset_id":        999999,
+		"requester_name":  "Public Requester",
+		"requester_email": "public.ci@example.test",
+	})
+	wantStatus(t, "POST", "/api/itsm/public/tickets (bad asset)", st, b, http.StatusBadRequest)
+
+	// The public config carries the scope names for the hint line.
+	st, b = pub.Get(t, "/api/itsm/public/config")
+	wantStatus(t, "GET", "/api/itsm/public/config (scope)", st, b, http.StatusOK)
+	var scopedCfg struct {
+		Types []struct {
+			ID         int      `json:"id"`
+			AssetScope []string `json:"asset_scope"`
+		} `json:"types"`
+	}
+	if err := json.Unmarshal(b, &scopedCfg); err != nil {
+		t.Fatalf("decode scope config: %v", err)
+	}
+	var found bool
+	for _, ty := range scopedCfg.Types {
+		if ty.ID == scopedType.ID {
+			found = len(ty.AssetScope) == 1 && ty.AssetScope[0] == "Laptop"
+		}
+	}
+	if !found {
+		t.Fatalf("public config missing the Laptop scope hint: %s", snippet(b))
+	}
+
+	// Disabling the public page 404s the picker too; re-enable for later tests.
+	if st, b := admin.Put(t, "/api/itsm/config", map[string]any{"public_enabled": false}); st != http.StatusOK {
+		t.Fatalf("disable public page: got %d: %s", st, snippet(b))
+	}
+	st, b = pub.Get(t, "/api/itsm/public/asset-search?q=ThinkPad&ticket_type_id="+strconv.Itoa(scopedType.ID))
+	wantStatus(t, "GET", "/api/itsm/public/asset-search (disabled)", st, b, http.StatusNotFound)
+	if st, b := admin.Put(t, "/api/itsm/config", map[string]any{"public_enabled": true}); st != http.StatusOK {
+		t.Fatalf("re-enable public page: got %d: %s", st, snippet(b))
 	}
 }

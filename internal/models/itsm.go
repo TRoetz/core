@@ -162,6 +162,10 @@ type ITSMPublicTicketType struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Icon        string `json:"icon"`
+	// AssetScope names the CMDB asset types / categories attached to this
+	// type, so the public form can hint which items are in scope. Empty when
+	// the type is unscoped.
+	AssetScope []string `json:"asset_scope,omitempty"`
 }
 
 // ITSMPublicConfig is the GET /api/itsm/public/config payload. When the public

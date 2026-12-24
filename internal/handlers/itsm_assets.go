@@ -82,3 +82,107 @@ func (h *ITSMHandler) SearchAssets(w http.ResponseWriter, r *http.Request) {
 
 	respondJSONOK(w, options)
 }
+
+// PublicSearchAssets powers the CMDB picker on the public intake form. It is
+// deliberately narrower than the staff SearchAssets to keep the anonymous
+// surface minimal:
+//   - only reachable while the public page is enabled (404 otherwise);
+//   - requires a ticket type that has CMDB scope attached; unscoped types get
+//     an empty list back so anonymous visitors cannot enumerate the CMDB;
+//   - returns id, title and asset_tag only (no set/status metadata), capped
+//     at 25 rows like the staff picker.
+func (h *ITSMHandler) PublicSearchAssets(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+
+	cfg, err := h.itsmLoadConfig(ctx)
+	if err != nil {
+		respondInternalError(w, r, err)
+		return
+	}
+	if !cfg.PublicEnabled {
+		respondNotFound(w, r, "public ITSM intake")
+		return
+	}
+
+	ttID, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("ticket_type_id")))
+	if err != nil || ttID <= 0 {
+		respondBadRequest(w, r, "ticket_type_id is required")
+		return
+	}
+
+	options := []models.ITSMAssetOption{}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		respondJSONOK(w, options)
+		return
+	}
+
+	var active bool
+	if err := h.db.QueryRowContext(ctx, `SELECT is_active FROM itsm_ticket_types WHERE id = ?`, ttID).Scan(&active); err != nil {
+		if isNotFound(err) {
+			respondNotFound(w, r, "Ticket type")
+			return
+		}
+		respondInternalError(w, r, err)
+		return
+	}
+	if !active {
+		respondJSONOK(w, options)
+		return
+	}
+
+	at, ac, err := h.itsmTicketTypeAssetRefs(ctx, ttID)
+	if err != nil {
+		respondInternalError(w, r, err)
+		return
+	}
+	if len(at) == 0 && len(ac) == 0 {
+		// Unscoped ticket type: never expose the whole CMDB anonymously.
+		respondJSONOK(w, options)
+		return
+	}
+
+	typePlaceholders := make([]string, 0, len(at))
+	args := make([]any, 0, len(at)+len(ac)+2)
+	for _, ref := range at {
+		typePlaceholders = append(typePlaceholders, "?")
+		args = append(args, ref.ID)
+	}
+	categoryPlaceholders := make([]string, 0, len(ac))
+	for _, ref := range ac {
+		categoryPlaceholders = append(categoryPlaceholders, "?")
+		args = append(args, ref.ID)
+	}
+
+	scopeClause := "asset_type_id IN (" + strings.Join(typePlaceholders, ", ") + ")"
+	if len(categoryPlaceholders) > 0 {
+		scopeClause += " OR category_id IN (" + strings.Join(categoryPlaceholders, ", ") + ")"
+	}
+	like := "%" + q + "%"
+	args = append(args, like, like)
+
+	rows, err := h.db.QueryContext(ctx, `
+		SELECT id, title, COALESCE(asset_tag, '') FROM assets
+		WHERE (`+scopeClause+`)
+		  AND (title LIKE ? OR COALESCE(asset_tag, '') LIKE ?)
+		ORDER BY title
+		LIMIT 25`, args...)
+	if err != nil {
+		respondInternalError(w, r, err)
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var opt models.ITSMAssetOption
+		if err := rows.Scan(&opt.ID, &opt.Title, &opt.AssetTag); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		options = append(options, opt)
+	}
+	if err := rows.Err(); err != nil {
+		respondInternalError(w, r, err)
+		return
+	}
+	respondJSONOK(w, options)
+}
