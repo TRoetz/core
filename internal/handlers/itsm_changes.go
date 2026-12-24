@@ -824,7 +824,7 @@ func (h *ITSMHandler) ChangeCalendar(w http.ResponseWriter, r *http.Request) {
 	toEnd := to.AddDate(0, 0, 1) // exclusive upper bound
 
 	changes, err := h.itsmQueryChanges(ctx,
-		[]string{"c.window_end >= ?", "c.window_start < ?"},
+		[]string{"c.window_end >= ?", "c.window_start < ?", "COALESCE(s.builtin_key, '') <> 'itsm-chg-rejected'"},
 		[]any{from, toEnd})
 	if err != nil {
 		respondInternalError(w, r, err)
