@@ -512,4 +512,118 @@ func TestITSMTicketAssetLink(t *testing.T) {
 	if v, ok := upd["asset_id"]; ok && v != nil {
 		t.Fatalf("asset_id should be cleared, got %v", v)
 	}
+
+	// CMDB scope (phase 3b): a ticket type attached to asset types /
+	// categories only offers matching CIs in the picker.
+	routerRes, err := e2eEnv.db.Exec(`INSERT INTO asset_types (set_id, name) VALUES (?, ?)`, setID, "Router")
+	if err != nil {
+		t.Fatalf("insert router asset type: %v", err)
+	}
+	routerTypeID, _ := routerRes.LastInsertId()
+	defer func() {
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_types WHERE id = ?`, routerTypeID); err != nil {
+			t.Errorf("cleanup router asset type: %v", err)
+		}
+	}()
+
+	var scopedType struct {
+		ID int `json:"id"`
+	}
+	st, b = admin.Post(t, "/api/itsm/ticket-types", map[string]any{
+		"name":           "E2E Scoped Hardware",
+		"asset_type_ids": []int{int(typeID)},
+	})
+	wantStatus(t, "POST", "/api/itsm/ticket-types (scoped)", st, b, http.StatusCreated)
+	if err := json.Unmarshal(b, &scopedType); err != nil || scopedType.ID <= 0 {
+		t.Fatalf("scoped ticket type has no id: %s", snippet(b))
+	}
+	defer func() {
+		if st, b := admin.Delete(t, "/api/itsm/ticket-types/"+strconv.Itoa(scopedType.ID)); st != http.StatusNoContent {
+			t.Errorf("cleanup scoped type: got %d: %s", st, snippet(b))
+		}
+	}()
+
+	// The create response carries the attached scope.
+	var created struct {
+		AssetTypes []struct {
+			ID int `json:"id"`
+		} `json:"asset_types"`
+	}
+	if err := json.Unmarshal(b, &created); err != nil || len(created.AssetTypes) != 1 || created.AssetTypes[0].ID != int(typeID) {
+		t.Fatalf("create did not attach the asset type scope: %s", snippet(b))
+	}
+
+	// Scoped search: the matching type finds the CI.
+	st, b = admin.Get(t, "/api/itsm/asset-search?q=ThinkPad&ticket_type_id="+strconv.Itoa(scopedType.ID))
+	wantStatus(t, "GET", "/api/itsm/asset-search (scoped)", st, b, http.StatusOK)
+	var scopedOptions []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &scopedOptions); err != nil {
+		t.Fatalf("invalid scoped search JSON: %v", err)
+	}
+	if len(scopedOptions) != 1 || scopedOptions[0].ID != int(assetID) {
+		t.Fatalf("scoped search did not return the matching CI: %s", snippet(b))
+	}
+
+	// A type scoped to a different asset type must not leak the CI.
+	var routerType struct {
+		ID int `json:"id"`
+	}
+	st, b = admin.Post(t, "/api/itsm/ticket-types", map[string]any{
+		"name":           "E2E Scoped Network",
+		"asset_type_ids": []int{int(routerTypeID)},
+	})
+	wantStatus(t, "POST", "/api/itsm/ticket-types (router scope)", st, b, http.StatusCreated)
+	if err := json.Unmarshal(b, &routerType); err != nil || routerType.ID <= 0 {
+		t.Fatalf("router scoped type has no id: %s", snippet(b))
+	}
+	defer func() {
+		if st, b := admin.Delete(t, "/api/itsm/ticket-types/"+strconv.Itoa(routerType.ID)); st != http.StatusNoContent {
+			t.Errorf("cleanup router scoped type: got %d: %s", st, snippet(b))
+		}
+	}()
+	st, b = admin.Get(t, "/api/itsm/asset-search?q=ThinkPad&ticket_type_id="+strconv.Itoa(routerType.ID))
+	wantStatus(t, "GET", "/api/itsm/asset-search (router scope)", st, b, http.StatusOK)
+	var routerOptions []any
+	if err := json.Unmarshal(b, &routerOptions); err != nil {
+		t.Fatalf("invalid router search JSON: %v", err)
+	}
+	if len(routerOptions) != 0 {
+		t.Fatalf("router-scoped search leaked a Laptop CI: %s", snippet(b))
+	}
+
+	// Scope option pickers list the seeded type / category sources.
+	st, b = admin.Get(t, "/api/itsm/asset-type-options?q=Laptop")
+	wantStatus(t, "GET", "/api/itsm/asset-type-options", st, b, http.StatusOK)
+	var typeOptions []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &typeOptions); err != nil || len(typeOptions) == 0 {
+		t.Fatalf("asset type options empty: %s", snippet(b))
+	}
+	st, b = admin.Get(t, "/api/itsm/asset-category-options")
+	wantStatus(t, "GET", "/api/itsm/asset-category-options", st, b, http.StatusOK)
+
+	// Updating with empty lists clears the scope.
+	st, b = admin.Put(t, "/api/itsm/ticket-types/"+strconv.Itoa(scopedType.ID), map[string]any{
+		"asset_type_ids":     []int{},
+		"asset_category_ids": []int{},
+	})
+	wantStatus(t, "PUT", "/api/itsm/ticket-types (clear scope)", st, b, http.StatusOK)
+	var cleared struct {
+		AssetTypes []any `json:"asset_types"`
+	}
+	if err := json.Unmarshal(b, &cleared); err != nil || len(cleared.AssetTypes) != 0 {
+		t.Fatalf("scope not cleared: %s", snippet(b))
+	}
+
+	// Unknown scope references are rejected.
+	st, b = admin.Post(t, "/api/itsm/ticket-types", map[string]any{
+		"name":           "E2E Bad Scope",
+		"asset_type_ids": []int{999999},
+	})
+	if st != http.StatusBadRequest {
+		t.Fatalf("unknown asset_type_ids: got %d want 400: %s", st, snippet(b))
+	}
 }

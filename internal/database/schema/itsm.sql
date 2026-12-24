@@ -67,6 +67,27 @@ CREATE TABLE IF NOT EXISTS itsm_ticket_comments (
 CREATE INDEX IF NOT EXISTS idx_itsm_comments_ticket ON itsm_ticket_comments(ticket_id);
 
 -- ---------------------------------------------------------------------------
+-- 3b. CMDB SCOPE (phase 3b): which asset types / categories a ticket type's
+-- CI picker may offer. Empty scope = no restriction.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS itsm_ticket_type_asset_types (
+	ticket_type_id INTEGER NOT NULL,
+	asset_type_id INTEGER NOT NULL,
+	PRIMARY KEY (ticket_type_id, asset_type_id),
+	FOREIGN KEY (ticket_type_id) REFERENCES itsm_ticket_types(id) ON DELETE CASCADE,
+	FOREIGN KEY (asset_type_id) REFERENCES asset_types(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS itsm_ticket_type_asset_categories (
+	ticket_type_id INTEGER NOT NULL,
+	category_id INTEGER NOT NULL,
+	PRIMARY KEY (ticket_type_id, category_id),
+	FOREIGN KEY (ticket_type_id) REFERENCES itsm_ticket_types(id) ON DELETE CASCADE,
+	FOREIGN KEY (category_id) REFERENCES asset_categories(id) ON DELETE CASCADE
+);
+
+-- ---------------------------------------------------------------------------
 -- Seeds (idempotent)
 -- ---------------------------------------------------------------------------
 

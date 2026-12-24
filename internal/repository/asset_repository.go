@@ -2534,6 +2534,38 @@ func buildAssetListWhere(f AssetListFilter) (ctePrefix, whereClause string, args
 		}
 	}
 
+	// ITSM CI-picker scoping: the asset must match one of the attached asset
+	// types OR one of the attached categories (either list may be empty).
+	if len(f.AssetTypeIDs) > 0 || len(f.CategoryIDs) > 0 {
+		var orParts []string
+		if len(f.AssetTypeIDs) > 0 {
+			placeholders := ""
+			for i, id := range f.AssetTypeIDs {
+				if i > 0 {
+					placeholders += ", "
+				}
+				placeholders += "?"
+				args = append(args, id)
+			}
+			orParts = append(orParts, "a.asset_type_id IN ("+placeholders+")")
+		}
+		if len(f.CategoryIDs) > 0 {
+			placeholders := ""
+			for i, id := range f.CategoryIDs {
+				if i > 0 {
+					placeholders += ", "
+				}
+				placeholders += "?"
+				args = append(args, id)
+			}
+			orParts = append(orParts, "a.category_id IN ("+placeholders+")")
+		}
+		whereClause += " AND (" + orParts[0] + ")"
+		if len(orParts) > 1 {
+			whereClause += " OR " + orParts[1]
+		}
+	}
+
 	if f.StatusID != "" {
 		whereClause += " AND a.status_id = ?"
 		args = append(args, f.StatusID)

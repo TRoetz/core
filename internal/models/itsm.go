@@ -38,9 +38,19 @@ type ITSMTicketType struct {
 	Color        string    `json:"color"`
 	IsActive     bool      `json:"is_active"`
 	DisplayOrder int       `json:"display_order"`
-	TicketCount  int       `json:"ticket_count" db:"-"` // joined COUNT, for the manage table
+	TicketCount     int            `json:"ticket_count" db:"-"`     // joined COUNT, for the manage table
+	AssetTypes      []ITSMAssetRef `json:"asset_types" db:"-"`      // CMDB scope: attached asset types
+	AssetCategories []ITSMAssetRef `json:"asset_categories" db:"-"` // CMDB scope: attached asset categories
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// ITSMAssetRef is a CMDB asset type / category reference attached to a ticket
+// type to scope its CI picker. Populated by the handlers, never scanned.
+type ITSMAssetRef struct {
+	ID      int    `json:"id"`
+	Name    string `json:"name"`
+	SetName string `json:"set_name,omitempty"`
 }
 
 // ITSMTicket is one helpdesk ticket. Joined display fields (type name,

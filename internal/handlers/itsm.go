@@ -10,6 +10,7 @@ package handlers
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -134,7 +135,113 @@ func (h *ITSMHandler) getITSMTicketType(ctx context.Context, id int) (*models.IT
 	if err != nil {
 		return nil, err
 	}
+	tt.AssetTypes, tt.AssetCategories, err = h.itsmTicketTypeAssetRefs(ctx, id)
+	if err != nil {
+		return nil, err
+	}
 	return &tt, nil
+}
+
+// itsmTicketTypeAssetRefs loads the CMDB scope attached to a ticket type:
+// the asset types and categories whose configuration items the ticket-form
+// picker may offer for tickets filed under it.
+func (h *ITSMHandler) itsmTicketTypeAssetRefs(ctx context.Context, ticketTypeID int) ([]models.ITSMAssetRef, []models.ITSMAssetRef, error) {
+	load := func(query string) ([]models.ITSMAssetRef, error) {
+		rows, err := h.db.QueryContext(ctx, query, ticketTypeID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		refs := make([]models.ITSMAssetRef, 0)
+		for rows.Next() {
+			var ref models.ITSMAssetRef
+			if err := rows.Scan(&ref.ID, &ref.Name, &ref.SetName); err != nil {
+				return nil, err
+			}
+			refs = append(refs, ref)
+		}
+		return refs, rows.Err()
+	}
+	assetTypes, err := load(`
+		SELECT at.id, at.name, COALESCE(ams.name, '')
+		FROM itsm_ticket_type_asset_types tta
+		JOIN asset_types at ON at.id = tta.asset_type_id
+		LEFT JOIN asset_management_sets ams ON ams.id = at.set_id
+		WHERE tta.ticket_type_id = ?
+		ORDER BY at.name`)
+	if err != nil {
+		return nil, nil, err
+	}
+	categories, err := load(`
+		SELECT ac.id, ac.name, COALESCE(ams.name, '')
+		FROM itsm_ticket_type_asset_categories tac
+		JOIN asset_categories ac ON ac.id = tac.category_id
+		LEFT JOIN asset_management_sets ams ON ams.id = ac.set_id
+		WHERE tac.ticket_type_id = ?
+		ORDER BY ac.name`)
+	if err != nil {
+		return nil, nil, err
+	}
+	return assetTypes, categories, nil
+}
+
+// validateITSMScopeRefs rejects references to asset types / categories that
+// do not exist, so a ticket type can never be scoped to dangling ids.
+func (h *ITSMHandler) validateITSMScopeRefs(ctx context.Context, assetTypeIDs, categoryIDs []int) error {
+	check := func(table string, ids []int) (int, error) {
+		if len(ids) == 0 {
+			return 0, nil
+		}
+		placeholders := ""
+		args := make([]any, 0, len(ids))
+		for i, id := range ids {
+			if i > 0 {
+				placeholders += ", "
+			}
+			placeholders += "?"
+			args = append(args, id)
+		}
+		var n int
+		err := h.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM `+table+` WHERE id IN (`+placeholders+`)`, args...).Scan(&n)
+		return n, err
+	}
+	n, err := check("asset_types", assetTypeIDs)
+	if err != nil {
+		return err
+	}
+	if n != len(assetTypeIDs) {
+		return fmt.Errorf("unknown asset_type_ids (%d of %d found)", n, len(assetTypeIDs))
+	}
+	n, err = check("asset_categories", categoryIDs)
+	if err != nil {
+		return err
+	}
+	if n != len(categoryIDs) {
+		return fmt.Errorf("unknown asset_category_ids (%d of %d found)", n, len(categoryIDs))
+	}
+	return nil
+}
+
+// replaceITSMScopeRefs overwrites the CMDB scope attached to a ticket type
+// (full replacement: both lists are rewritten from the request).
+func (h *ITSMHandler) replaceITSMScopeRefs(ctx context.Context, ticketTypeID int, assetTypeIDs, categoryIDs []int) error {
+	if _, err := h.db.ExecContext(ctx, `DELETE FROM itsm_ticket_type_asset_types WHERE ticket_type_id = ?`, ticketTypeID); err != nil {
+		return err
+	}
+	if _, err := h.db.ExecContext(ctx, `DELETE FROM itsm_ticket_type_asset_categories WHERE ticket_type_id = ?`, ticketTypeID); err != nil {
+		return err
+	}
+	for _, tid := range assetTypeIDs {
+		if _, err := h.db.ExecContext(ctx, `INSERT INTO itsm_ticket_type_asset_types (ticket_type_id, asset_type_id) VALUES (?, ?)`, ticketTypeID, tid); err != nil {
+			return err
+		}
+	}
+	for _, cid := range categoryIDs {
+		if _, err := h.db.ExecContext(ctx, `INSERT INTO itsm_ticket_type_asset_categories (ticket_type_id, category_id) VALUES (?, ?)`, ticketTypeID, cid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // itsmUserExists reports whether the user id references an existing user.
@@ -313,6 +420,15 @@ func (h *ITSMHandler) ListTicketTypes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	for i := range types {
+		at, ac, err := h.itsmTicketTypeAssetRefs(r.Context(), types[i].ID)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		types[i].AssetTypes = at
+		types[i].AssetCategories = ac
+	}
 	respondJSONOK(w, types)
 }
 
@@ -349,6 +465,11 @@ func (h *ITSMHandler) CreateTicketType(w http.ResponseWriter, r *http.Request) {
 		isActive = *in.IsActive
 	}
 
+	if err := h.validateITSMScopeRefs(r.Context(), in.AssetTypeIDs, in.AssetCategoryIDs); err != nil {
+		respondBadRequest(w, r, err.Error())
+		return
+	}
+
 	res, err := h.db.ExecContext(r.Context(), `
 		INSERT INTO itsm_ticket_types (name, description, icon, color, is_active, display_order)
 		VALUES (?, ?, ?, ?, ?, ?)`,
@@ -362,6 +483,12 @@ func (h *ITSMHandler) CreateTicketType(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := res.LastInsertId()
+	if len(in.AssetTypeIDs) > 0 || len(in.AssetCategoryIDs) > 0 {
+		if err := h.replaceITSMScopeRefs(r.Context(), int(id), in.AssetTypeIDs, in.AssetCategoryIDs); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+	}
 
 	tt, err := h.getITSMTicketType(r.Context(), int(id))
 	if err != nil {
@@ -416,6 +543,15 @@ func (h *ITSMHandler) UpdateTicketType(w http.ResponseWriter, r *http.Request) {
 		in.Name = &name
 	}
 
+	// Scope lists are full-replacement: when either is present both are
+	// rewritten (the manage modal always sends both).
+	if in.AssetTypeIDs != nil || in.AssetCategoryIDs != nil {
+		if err := h.validateITSMScopeRefs(ctx, in.AssetTypeIDs, in.AssetCategoryIDs); err != nil {
+			respondBadRequest(w, r, err.Error())
+			return
+		}
+	}
+
 	_, err = h.db.ExecContext(ctx, `
 		UPDATE itsm_ticket_types SET
 			name = ?, description = ?, icon = ?, color = ?, is_active = ?, display_order = ?, updated_at = CURRENT_TIMESTAMP
@@ -430,6 +566,13 @@ func (h *ITSMHandler) UpdateTicketType(w http.ResponseWriter, r *http.Request) {
 		}
 		respondInternalError(w, r, err)
 		return
+	}
+
+	if in.AssetTypeIDs != nil || in.AssetCategoryIDs != nil {
+		if err := h.replaceITSMScopeRefs(ctx, id, in.AssetTypeIDs, in.AssetCategoryIDs); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
 	}
 
 	tt, err := h.getITSMTicketType(ctx, id)
@@ -997,5 +1140,82 @@ func (h *ITSMHandler) ListUserOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	respondJSONOK(w, options)
+}
+
+// ---------------------------------------------------------------------------
+// CMDB scope pickers (ticket-type configuration)
+// ---------------------------------------------------------------------------
+
+// AssetTypeOptions returns active asset types from the sets the caller may
+// view, for the ticket-type CMDB scope picker; q filters on name.
+func (h *ITSMHandler) AssetTypeOptions(w http.ResponseWriter, r *http.Request) {
+	h.itsmScopeOptions(w, r, "asset_types", true)
+}
+
+// AssetCategoryOptions returns asset categories from the sets the caller may
+// view, for the ticket-type CMDB scope picker; q filters on name.
+func (h *ITSMHandler) AssetCategoryOptions(w http.ResponseWriter, r *http.Request) {
+	h.itsmScopeOptions(w, r, "asset_categories", false)
+}
+
+// itsmScopeOptions serves both scope pickers: one keyword search over the
+// asset types / categories of every set the caller has asset access to, so an
+// itsm.view holder only ever configures scope against CIs they could pick.
+func (h *ITSMHandler) itsmScopeOptions(w http.ResponseWriter, r *http.Request, table string, requireActive bool) {
+	user, ok := RequireAuth(w, r)
+	if !ok {
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	options := make([]models.ITSMAssetRef, 0)
+	if h.assetService == nil {
+		respondJSONOK(w, options)
+		return
+	}
+	sets, err := h.assetService.ListSets(user.ID)
+	if err != nil {
+		respondInternalError(w, r, err)
+		return
+	}
+	for _, set := range sets {
+		if len(options) >= 50 {
+			break
+		}
+		query := `SELECT t.id, t.name, COALESCE(ams.name, '')
+			FROM ` + table + ` t
+			JOIN asset_management_sets ams ON ams.id = t.set_id
+			WHERE t.set_id = ?`
+		args := []any{set.ID}
+		if requireActive {
+			query += ` AND t.is_active = true`
+		}
+		if q != "" {
+			query += ` AND t.name LIKE ?`
+			args = append(args, "%"+q+"%")
+		}
+		query += ` ORDER BY t.name LIMIT ?`
+		args = append(args, 50-len(options))
+		rows, err := h.db.QueryContext(r.Context(), query, args...)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		for rows.Next() {
+			var ref models.ITSMAssetRef
+			if err := rows.Scan(&ref.ID, &ref.Name, &ref.SetName); err != nil {
+				rows.Close()
+				respondInternalError(w, r, err)
+				return
+			}
+			options = append(options, ref)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+	}
 	respondJSONOK(w, options)
 }

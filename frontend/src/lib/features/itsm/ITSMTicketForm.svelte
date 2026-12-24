@@ -64,6 +64,15 @@
     })),
   ]);
 
+  // The selected ticket type's attached CMDB scope, shown under the picker
+  // so users know why only some configuration items are offered.
+  const selectedType = $derived(types.find((type) => String(type.id) === String(formTypeId)));
+  const assetScopeHint = $derived(
+    selectedType && (selectedType.asset_types?.length || selectedType.asset_categories?.length)
+      ? [...(selectedType.asset_types ?? []), ...(selectedType.asset_categories ?? [])].map((s) => s.name).join(', ')
+      : ''
+  );
+
   const submitDisabled = $derived(!formTitle.trim() || !formTypeId || submitting);
 
   function resetForm() {
@@ -117,7 +126,7 @@
     assetTimer = setTimeout(async () => {
       assetSearching = true;
       try {
-        assetResults = (await itsmApi.assetSearch(q)) ?? [];
+        assetResults = (await itsmApi.assetSearch(q, Number(formTypeId) || 0)) ?? [];
         assetOpen = assetResults.length > 0;
       } catch {
         assetResults = [];
@@ -258,6 +267,11 @@
           placeholder={t('itsm.assetSearchPlaceholder')}
           data-testid="itsm-form-asset"
         />
+        {#if assetScopeHint}
+          <p class="mt-1 text-xs" style="color: var(--ds-text-subtle);" data-testid="itsm-form-asset-scope">
+            {t('itsm.cmdbScope')}: {assetScopeHint}
+          </p>
+        {/if}
         {#if assetSelected}
           <button
             type="button"

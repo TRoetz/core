@@ -27,7 +27,13 @@ export const itsm = {
 
   // CMDB CI picker source for the ticket form (keyword search over the
   // assets the caller may view).
-  assetSearch: (q) => fetchAPI('/itsm/asset-search?q=' + encodeURIComponent(q)),
+  assetSearch: (q, ticketTypeId = 0) =>
+    fetchAPI('/itsm/asset-search?q=' + encodeURIComponent(q) + (ticketTypeId ? '&ticket_type_id=' + ticketTypeId : '')),
+
+  // CMDB scope pickers for ticket-type configuration (keyword search over
+  // the asset types / categories of the sets the caller may view).
+  assetTypeOptions: (q = '') => fetchAPI('/itsm/asset-type-options?q=' + encodeURIComponent(q)),
+  assetCategoryOptions: (q = '') => fetchAPI('/itsm/asset-category-options?q=' + encodeURIComponent(q)),
 
   // Public (unauthenticated) intake endpoints; rate-limited server-side.
   publicConfig: () => fetchAPI('/itsm/public/config'),

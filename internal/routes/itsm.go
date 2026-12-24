@@ -46,6 +46,11 @@ func RegisterITSMDoutes(deps *Deps) {
 	// filtered per-caller by asset-set visibility).
 	api.HandleH("GET /itsm/asset-search", auth(itsmView(http.HandlerFunc(deps.ITSM.SearchAssets))))
 
+	// CMDB scope pickers for the ticket-type configuration (itsm.view;
+	// results are filtered per-caller by asset-set visibility).
+	api.HandleH("GET /itsm/asset-type-options", auth(itsmView(http.HandlerFunc(deps.ITSM.AssetTypeOptions))))
+	api.HandleH("GET /itsm/asset-category-options", auth(itsmView(http.HandlerFunc(deps.ITSM.AssetCategoryOptions))))
+
 	// Public intake webform (phase 2): unauthenticated and rate-limited like
 	// the portal/SMS public forms; tickets land in the AI triage queue.
 	api.HandleH("GET /itsm/public/config", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicConfig)))

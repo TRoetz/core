@@ -10,6 +10,7 @@
   import { errorToast, successToast } from '../../stores/toasts.svelte.js';
   import { t } from '../../stores/i18n.svelte.js';
   import { typeIcon } from './utils.js';
+  import ITSMAssetScopePicker from './ITSMAssetScopePicker.svelte';
 
   let {
     /** @type {Array<Record<string, any>>} */
@@ -26,6 +27,10 @@
   let typeColor = $state('');
   let typeOrder = $state(0);
   let typeIsActive = $state(true);
+  /** @type {Array<Record<string, any>>} */
+  let scopeTypes = $state([]);
+  /** @type {Array<Record<string, any>>} */
+  let scopeCategories = $state([]);
   let typeSaving = $state(false);
   let typeError = $state('');
 
@@ -41,6 +46,8 @@
       typeColor = editingType?.color ?? '';
       typeOrder = editingType?.display_order ?? 0;
       typeIsActive = editingType?.is_active ?? true;
+      scopeTypes = editingType?.asset_types ?? [];
+      scopeCategories = editingType?.asset_categories ?? [];
       typeError = '';
     } else if (!typeEditorOpen) {
       wasTypeEditorOpen = false;
@@ -68,6 +75,8 @@
         color: typeColor.trim(),
         display_order: Number(typeOrder) || 0,
         is_active: typeIsActive,
+        asset_type_ids: scopeTypes.map((s) => s.id),
+        asset_category_ids: scopeCategories.map((s) => s.id),
       };
       if (editingType) {
         await itsmApi.ticketTypes.update(editingType.id, data);
@@ -130,6 +139,7 @@
           >
             <th class="px-3 py-2 font-medium">{t('itsm.typeName')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.typeDescription')}</th>
+            <th class="px-3 py-2 font-medium">{t('itsm.cmdbScope')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.typeActive')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.typeOrder')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.ticketCount')}</th>
@@ -151,6 +161,9 @@
               </td>
               <td class="max-w-72 truncate px-3 py-2" title={type.description}>
                 {type.description || '—'}
+              </td>
+              <td class="max-w-48 truncate px-3 py-2 text-xs" style="color: var(--ds-text-subtle);" title={[...(type.asset_types ?? []), ...(type.asset_categories ?? [])].map((s) => s.name).join(', ')}>
+                {[...(type.asset_types ?? []), ...(type.asset_categories ?? [])].map((s) => s.name).join(', ') || t('itsm.assetScopeAll')}
               </td>
               <td class="px-3 py-2">
                 <input
@@ -243,6 +256,21 @@
           </label>
           <Input id="itsm-type-color" bind:value={typeColor} dataTestid="itsm-type-color" />
         </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-4">
+        <ITSMAssetScopePicker
+          label={t('itsm.fieldAssetTypes')}
+          bind:selected={scopeTypes}
+          search={itsmApi.assetTypeOptions}
+          testid="itsm-type-scope-types"
+        />
+        <ITSMAssetScopePicker
+          label={t('itsm.fieldAssetCategories')}
+          bind:selected={scopeCategories}
+          search={itsmApi.assetCategoryOptions}
+          testid="itsm-type-scope-categories"
+        />
       </div>
 
       <div class="grid grid-cols-2 gap-4">

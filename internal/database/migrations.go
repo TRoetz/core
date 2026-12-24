@@ -5312,6 +5312,45 @@ var Catalog = []Migration{
 			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL;
 			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_asset ON itsm_tickets(asset_id);`,
 	},
+	{
+		// Phase 3b: scope the CI picker per ticket type via join tables to
+		// the CMDB asset types / categories. Fresh installs get the tables
+		// from the schema files, so the table check skips them.
+		Version:       "20261226_itsm_ticket_type_assets",
+		Name:          "ITSM: scope ticket types to CMDB asset types and categories",
+		CheckSQLite:   sqliteTableCheck("itsm_ticket_type_asset_types"),
+		CheckPostgres: pgTableCheck("itsm_ticket_type_asset_types"),
+		SQLite: `
+			CREATE TABLE IF NOT EXISTS itsm_ticket_type_asset_types (
+				ticket_type_id INTEGER NOT NULL,
+				asset_type_id INTEGER NOT NULL,
+				PRIMARY KEY (ticket_type_id, asset_type_id),
+				FOREIGN KEY (ticket_type_id) REFERENCES itsm_ticket_types(id) ON DELETE CASCADE,
+				FOREIGN KEY (asset_type_id) REFERENCES asset_types(id) ON DELETE CASCADE
+			);
+			CREATE TABLE IF NOT EXISTS itsm_ticket_type_asset_categories (
+				ticket_type_id INTEGER NOT NULL,
+				category_id INTEGER NOT NULL,
+				PRIMARY KEY (ticket_type_id, category_id),
+				FOREIGN KEY (ticket_type_id) REFERENCES itsm_ticket_types(id) ON DELETE CASCADE,
+				FOREIGN KEY (category_id) REFERENCES asset_categories(id) ON DELETE CASCADE
+			);`,
+		Postgres: `
+			CREATE TABLE IF NOT EXISTS itsm_ticket_type_asset_types (
+				ticket_type_id INTEGER NOT NULL,
+				asset_type_id INTEGER NOT NULL,
+				PRIMARY KEY (ticket_type_id, asset_type_id),
+				FOREIGN KEY (ticket_type_id) REFERENCES itsm_ticket_types(id) ON DELETE CASCADE,
+				FOREIGN KEY (asset_type_id) REFERENCES asset_types(id) ON DELETE CASCADE
+			);
+			CREATE TABLE IF NOT EXISTS itsm_ticket_type_asset_categories (
+				ticket_type_id INTEGER NOT NULL,
+				category_id INTEGER NOT NULL,
+				PRIMARY KEY (ticket_type_id, category_id),
+				FOREIGN KEY (ticket_type_id) REFERENCES itsm_ticket_types(id) ON DELETE CASCADE,
+				FOREIGN KEY (category_id) REFERENCES asset_categories(id) ON DELETE CASCADE
+			);`,
+	},
 }
 
 // checkITSMPublicIntakeSQLite reports whether the ITSM phase-2 effect is

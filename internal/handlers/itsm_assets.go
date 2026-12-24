@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"windshift/internal/models"
@@ -20,6 +21,27 @@ func (h *ITSMHandler) SearchAssets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	// Optional CMDB scope: when the form files under a ticket type that has
+	// attached asset types / categories, the picker only offers matching CIs.
+	var scopeTypeIDs, scopeCategoryIDs []int
+	if rawTT := strings.TrimSpace(r.URL.Query().Get("ticket_type_id")); rawTT != "" {
+		ttID, err := strconv.Atoi(rawTT)
+		if err != nil || ttID <= 0 {
+			respondBadRequest(w, r, "ticket_type_id must be a positive integer")
+			return
+		}
+		at, ac, err := h.itsmTicketTypeAssetRefs(r.Context(), ttID)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		for _, ref := range at {
+			scopeTypeIDs = append(scopeTypeIDs, ref.ID)
+		}
+		for _, ref := range ac {
+			scopeCategoryIDs = append(scopeCategoryIDs, ref.ID)
+		}
+	}
 	options := []models.ITSMAssetOption{}
 	if q == "" || h.assetService == nil {
 		respondJSONOK(w, options)
@@ -38,7 +60,7 @@ func (h *ITSMHandler) SearchAssets(w http.ResponseWriter, r *http.Request) {
 		if len(options) >= totalLimit {
 			break
 		}
-		assets, _, err := h.assetService.ListAssets(user.ID, set.ID, repository.AssetListFilter{Search: q, Limit: perSetLimit}, "")
+		assets, _, err := h.assetService.ListAssets(user.ID, set.ID, repository.AssetListFilter{Search: q, Limit: perSetLimit, AssetTypeIDs: scopeTypeIDs, CategoryIDs: scopeCategoryIDs}, "")
 		if err != nil {
 			// A set the caller cannot view fails its permission check; the
 			// picker skips it instead of failing the whole search.
