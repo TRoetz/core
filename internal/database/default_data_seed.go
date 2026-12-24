@@ -364,5 +364,109 @@ func seedDefaultData(w seedWriter) error {
 		return fmt.Errorf("failed to create no-customer organisation: %w", err)
 	}
 
+	// 20. Built-in ITSM change management workflow (phase 4): seeded into the
+	// shared workflow tables so the admin /admin/workflows UI can edit it;
+	// the change handlers read the tables at runtime and never hardcode edges.
+	if err := seedITSMChangeWorkflow(w); err != nil {
+		return err
+	}
+
 	return nil
+}
+
+// seedITSMChangeWorkflow inserts the built-in ITSM change management workflow
+// (status category, statuses, workflow, transitions) from itsmChangeWorkflow.
+// Idempotency is the caller's concern: seedDefaultData runs once on a fresh
+// install, and the 20261225_itsm_changes migration renders the same data as
+// idempotent SQL for upgraded databases.
+func seedITSMChangeWorkflow(w seedWriter) error {
+	wf := itsmChangeWorkflow
+	categoryID, err := w.insertReturningID(
+		"INSERT INTO status_categories (builtin_key, name, color, description, is_default, is_completed) VALUES (?, ?, ?, ?, ?, ?)",
+		wf.category.builtinKey, wf.category.name, wf.category.color, wf.category.description, wf.category.isDefault, wf.category.isCompleted,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to create ITSM change status category: %w", err)
+	}
+	statusIDs := make(map[string]int64, len(wf.statuses))
+	for _, status := range wf.statuses {
+		id, err := w.insertReturningID(
+			"INSERT INTO statuses (builtin_key, name, description, category_id, is_default) VALUES (?, ?, ?, ?, ?)",
+			status.builtinKey, status.name, status.description, categoryID, false,
+		)
+		if err != nil {
+			return fmt.Errorf("failed to create ITSM change status %s: %w", status.name, err)
+		}
+		statusIDs[status.builtinKey] = id
+	}
+	workflowID, err := w.insertReturningID(
+		"INSERT INTO workflows (builtin_key, name, description, is_default) VALUES (?, ?, ?, ?)",
+		wf.builtinKey, wf.name, wf.description, false,
+	)
+	if err != nil {
+		return fmt.Errorf("failed to create ITSM change workflow: %w", err)
+	}
+	for i, transition := range wf.transitions {
+		var fromStatusID *int64
+		if transition.from != "" {
+			id := statusIDs[transition.from]
+			fromStatusID = &id
+		}
+		if _, err := w.Exec(
+			"INSERT INTO workflow_transitions (workflow_id, from_status_id, to_status_id, display_order) VALUES (?, ?, ?, ?)",
+			workflowID, fromStatusID, statusIDs[transition.to], i,
+		); err != nil {
+			return fmt.Errorf("failed to create ITSM change transition %s -> %s: %w", transition.from, transition.to, err)
+		}
+	}
+	return nil
+}
+
+// itsmChangeWorkflowSeedSQL renders itsmChangeWorkflow as idempotent
+// INSERT ... WHERE NOT EXISTS SQL (keyed on builtin_key) so the
+// 20261225_itsm_changes migration gives upgraded databases exactly the rows
+// the fresh-install seeder writes. The SQL is dialect-neutral: no boolean
+// literals and no driver-specific syntax, so both engines run the same body.
+func itsmChangeWorkflowSeedSQL() string {
+	var b strings.Builder
+	wf := itsmChangeWorkflow
+	fmt.Fprintf(&b, `
+-- Built-in ITSM change management workflow (idempotent; mirrors the
+-- fresh-install seeder in default_data_seed.go).
+INSERT INTO status_categories (builtin_key, name, color, description)
+SELECT '%s', '%s', '%s', '%s'
+WHERE NOT EXISTS (SELECT 1 FROM status_categories WHERE builtin_key = '%s');
+`, wf.category.builtinKey, wf.category.name, wf.category.color, wf.category.description, wf.category.builtinKey)
+	for _, status := range wf.statuses {
+		fmt.Fprintf(&b, `
+INSERT INTO statuses (builtin_key, name, description, category_id)
+SELECT '%s', '%s', '%s', (SELECT id FROM status_categories WHERE builtin_key = '%s')
+WHERE NOT EXISTS (SELECT 1 FROM statuses WHERE builtin_key = '%s');
+`, status.builtinKey, status.name, status.description, wf.category.builtinKey, status.builtinKey)
+	}
+	fmt.Fprintf(&b, `
+INSERT INTO workflows (builtin_key, name, description)
+SELECT '%s', '%s', '%s'
+WHERE NOT EXISTS (SELECT 1 FROM workflows WHERE builtin_key = '%s');
+`, wf.builtinKey, wf.name, wf.description, wf.builtinKey)
+	for i, transition := range wf.transitions {
+		if transition.from == "" {
+			fmt.Fprintf(&b, `
+INSERT INTO workflow_transitions (workflow_id, from_status_id, to_status_id, display_order)
+SELECT w.id, NULL, t.id, %d
+FROM workflows w, statuses t
+WHERE w.builtin_key = '%s' AND t.builtin_key = '%s'
+  AND NOT EXISTS (SELECT 1 FROM workflow_transitions wt WHERE wt.workflow_id = w.id AND wt.from_status_id IS NULL AND wt.to_status_id = t.id);
+`, i, wf.builtinKey, transition.to)
+			continue
+		}
+		fmt.Fprintf(&b, `
+INSERT INTO workflow_transitions (workflow_id, from_status_id, to_status_id, display_order)
+SELECT w.id, f.id, t.id, %d
+FROM workflows w, statuses f, statuses t
+WHERE w.builtin_key = '%s' AND f.builtin_key = '%s' AND t.builtin_key = '%s'
+  AND NOT EXISTS (SELECT 1 FROM workflow_transitions wt WHERE wt.workflow_id = w.id AND wt.from_status_id = f.id AND wt.to_status_id = t.id);
+`, i, wf.builtinKey, transition.from, transition.to)
+	}
+	return b.String()
 }

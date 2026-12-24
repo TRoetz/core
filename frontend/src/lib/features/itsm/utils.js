@@ -70,3 +70,19 @@ export function triageStateLabel(value) {
   const meta = TRIAGE_STATE_META[value];
   return meta ? t(meta.labelKey) : value;
 }
+
+/** Format an ISO timestamp for a datetime-local input (local time). */
+export function toDatetimeLocal(value) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value).slice(0, 16);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** Parse a datetime-local input value to an ISO timestamp, or null. */
+export function fromDatetimeLocal(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}

@@ -999,5 +999,90 @@ export default {
     "configTokenUnset": "توکنی پیکربندی نشده است.",
     "configTokenClear": "پاک کردن توکن ذخیره‌شده",
     "configSaved": "پیکربندی ذخیره شد",
+
+    // --- فاز ۳: مدیریت تغییرات ----------------------------------------------
+    "changeManagement": "مدیریت تغییرات",
+    "kpiAvailability": "دسترس‌پذیری سرویس",
+    "kpiSuccessRate": "نرخ موفقیت تغییرات",
+    "kpiTotalChanges": "تغییرات",
+    "kpiScheduled": "زمان‌بندی‌شده",
+    "newChange": "تغییر جدید",
+    "newChangeTitle": "تغییر جدید",
+    "editChange": "ویرایش تغییر",
+    "deleteChange": "حذف تغییر",
+    "deleteChangeConfirm": "این تغییر حذف شود؟ این عمل قابل بازگشت نیست.",
+    "changeCreated": "تغییر ایجاد شد",
+    "changeUpdated": "تغییر به‌روزرسانی شد",
+    "changeDeleted": "تغییر حذف شد",
+    "changeTransitioned": "وضعیت به‌روزرسانی شد",
+    "transitions": "انتقال به",
+    "outcomeSuccess": "موفق",
+    "outcomeFailed": "ناموفق",
+
+    "changeWorkflowHint": "جریان تأیید تغییر داخلی است و در مدیریت گردش‌کارها قابل تنظیم است.",
+    "changeWorkflowLink": "باز کردن گردش‌کارها",
+
+    "fieldChangeType": "نوع تغییر",
+    "changeType": {
+      "standard": "استاندارد",
+      "normal": "عادی",
+      "emergency": "اضطراری"
+    },
+    "fieldRisk": "ریسک",
+    "risk": {
+      "low": "کم",
+      "medium": "متوسط",
+      "high": "زیاد"
+    },
+    "fieldImpact": "تأثیر",
+    "impact": {
+      "none": "هیچ",
+      "degraded": "افت عملکرد",
+      "partialOutage": "قطعی جزئی",
+      "fullOutage": "قطعی کامل"
+    },
+    "fieldOwner": "مالک",
+    "fieldTeam": "تیم",
+    "fieldApprover": "تأییدکننده",
+    "fieldWindowStart": "شروع پنجره",
+    "fieldWindowEnd": "پایان پنجره",
+    "windowEndInvalid": "پایان پنجره باید بعد از شروع باشد.",
+    "fieldLeadMinutes": "زمان آماده‌سازی (دقیقه)",
+    "fieldBufferMinutes": "بافر (دقیقه)",
+    "fieldRelease": "انتشار",
+    "fieldChangeAssets": "عناصر پیکربندی متأثر",
+
+    "calendarPickDay": "روزی را انتخاب کنید تا تغییرات، پنجره‌های محافظت‌شده و رخدادها را ببینید.",
+    "dayNothingScheduled": "برای این روز چیزی زمان‌بندی نشده است.",
+    "incidentsLabel": "رخدادها",
+    "windowKind": {
+      "maintenance": "نگهداری",
+      "blackout": "خاموشی برنامه‌ریزی‌شده",
+      "freeze": "انجماد",
+      "businessEvent": "رویداد تجاری",
+      "vendorMaintenance": "نگهداری فروشنده",
+      "outage": "قطعی"
+    },
+
+    "upcomingChanges": "تغییرات پیش‌رو",
+    "noUpcomingChanges": "تغییر پیش‌رویی وجود ندارد.",
+    "protectedWindows": "پنجره‌های محافظت‌شده",
+    "addWindow": "افزودن پنجره محافظت‌شده",
+    "editWindow": "ویرایش پنجره محافظت‌شده",
+    "windowName": "نام",
+    "fieldWindowKind": "نوع",
+    "windowRange": "بازه",
+    "windowRecurrence": "تکرار",
+    "windowStarts": "شروع",
+    "windowEnds": "پایان",
+    "windowRecurrenceInvalid": "الگوی تکرار نامعتبر است. از DAILY یا WEEKLY:MON,WED یا MONTHLY:15 استفاده کنید.",
+    "windowDescription": "توضیح",
+    "linkedChange": "تغییر مرتبط",
+    "noWindows": "پنجره محافظت‌شده‌ای وجود ندارد.",
+    "windowCreated": "پنجره محافظت‌شده ایجاد شد",
+    "windowUpdated": "پنجره محافظت‌شده به‌روزرسانی شد",
+    "windowDeleted": "پنجره محافظت‌شده حذف شد",
+    "deleteWindow": "حذف پنجره محافظت‌شده",
+    "deleteWindowConfirm": "این پنجره محافظت‌شده حذف شود؟"
   }
 };

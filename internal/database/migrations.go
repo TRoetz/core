@@ -5351,6 +5351,21 @@ var Catalog = []Migration{
 				FOREIGN KEY (category_id) REFERENCES asset_categories(id) ON DELETE CASCADE
 			);`,
 	},
+	{
+		// Phase 4: change management. Three new tables plus the built-in
+		// itsm-change-management workflow seeded into the shared workflow
+		// tables. The seed SQL is rendered from the same Go data the
+		// fresh-install seeder uses (itsmChangeWorkflowSeedSQL), so upgraded
+		// and fresh databases carry identical rows. Fresh installs get the
+		// tables from the schema files and the workflow from seedDefaultData,
+		// so the table check skips them.
+		Version:       "20261225_itsm_changes",
+		Name:          "ITSM: change management tables and built-in change workflow",
+		CheckSQLite:   sqliteTableCheck("itsm_changes"),
+		CheckPostgres: pgTableCheck("itsm_changes"),
+		SQLite:        itsmChangesSchema + itsmChangeWorkflowSeedSQL(),
+		Postgres:      itsmChangesSchemaPostgres + itsmChangeWorkflowSeedSQL(),
+	},
 }
 
 // checkITSMPublicIntakeSQLite reports whether the ITSM phase-2 effect is

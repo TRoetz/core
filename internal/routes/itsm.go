@@ -65,4 +65,24 @@ func RegisterITSMDoutes(deps *Deps) {
 	// AI triage queue + synchronous triage run (manage-only, audited).
 	api.HandleH("GET /itsm/triage", auth(itsmManage(http.HandlerFunc(deps.ITSM.TriageQueue))))
 	api.HandleH("POST /itsm/tickets/{id}/triage", auth(itsmManage(http.HandlerFunc(deps.ITSM.RunTriage))))
+
+	// Change management (phase 4): change requests ride the shared workflow
+	// engine (built-in itsm-change-management workflow, editable via
+	// /admin/workflows); reads need itsm.view, mutations need itsm.manage.
+	api.HandleH("GET /itsm/changes", auth(itsmView(http.HandlerFunc(deps.ITSM.ListChanges))))
+	api.HandleH("POST /itsm/changes", auth(itsmManage(http.HandlerFunc(deps.ITSM.CreateChange))))
+	api.HandleH("GET /itsm/changes/{id}", auth(itsmView(http.HandlerFunc(deps.ITSM.GetChange))))
+	api.HandleH("PUT /itsm/changes/{id}", auth(itsmManage(http.HandlerFunc(deps.ITSM.UpdateChange))))
+	api.HandleH("DELETE /itsm/changes/{id}", auth(itsmManage(http.HandlerFunc(deps.ITSM.DeleteChange))))
+	api.HandleH("POST /itsm/changes/{id}/transition", auth(itsmManage(http.HandlerFunc(deps.ITSM.TransitionChange))))
+
+	// Change calendar + KPIs.
+	api.HandleH("GET /itsm/change-calendar", auth(itsmView(http.HandlerFunc(deps.ITSM.ChangeCalendar))))
+	api.HandleH("GET /itsm/change-metrics", auth(itsmView(http.HandlerFunc(deps.ITSM.ChangeMetrics))))
+
+	// Protected change windows.
+	api.HandleH("GET /itsm/change-windows", auth(itsmView(http.HandlerFunc(deps.ITSM.ListChangeWindows))))
+	api.HandleH("POST /itsm/change-windows", auth(itsmManage(http.HandlerFunc(deps.ITSM.CreateChangeWindow))))
+	api.HandleH("PUT /itsm/change-windows/{id}", auth(itsmManage(http.HandlerFunc(deps.ITSM.UpdateChangeWindow))))
+	api.HandleH("DELETE /itsm/change-windows/{id}", auth(itsmManage(http.HandlerFunc(deps.ITSM.DeleteChangeWindow))))
 }

@@ -199,3 +199,76 @@ var defaultNotificationEventRules = []defaultNotificationEventRule{
 	{"comment.created", true, true, true, false},
 	{"status.changed", true, true, false, false},
 }
+
+// defaultChangeStatus is one status of the built-in ITSM change workflow.
+type defaultChangeStatus struct {
+	builtinKey  string
+	name        string
+	description string
+}
+
+// defaultChangeTransition is one edge of the built-in ITSM change workflow.
+// An empty From marks the initial transition (NULL from_status_id).
+type defaultChangeTransition struct {
+	from string
+	to   string
+}
+
+// itsmChangeWorkflow is the built-in change management workflow. It is seeded
+// into the shared workflow tables (status category + statuses + workflow +
+// transitions) so the admin /admin/workflows UI can edit it like any other
+// workflow — the change handlers read the tables at runtime and never
+// hardcode edges. The same data feeds the fresh-install seeder
+// (default_data_seed.go) and the 20261225_itsm_changes migration SQL
+// (itsmChangeWorkflowSeedSQL), so fresh and upgraded databases cannot drift.
+var itsmChangeWorkflow = struct {
+	builtinKey  string
+	name        string
+	description string
+	category    defaultStatusCategory
+	statuses    []defaultChangeStatus
+	transitions []defaultChangeTransition
+}{
+	builtinKey:  "itsm-change-management",
+	name:        "ITSM Change Management",
+	description: "Change approval lifecycle: identify, triage, review, approve, schedule, build, implement, review",
+	category: defaultStatusCategory{
+		builtinKey:  "itsm-change",
+		name:        "ITSM Change",
+		color:       "#8b5cf6",
+		description: "Statuses for the ITSM change management workflow",
+		isDefault:   false,
+		isCompleted: false,
+	},
+	statuses: []defaultChangeStatus{
+		{"itsm-chg-identified", "Identified", "Change request identified and documented"},
+		{"itsm-chg-triaged", "Triaged", "Triaged: routed to CAB review or direct approval"},
+		{"itsm-chg-cab_review", "CAB Review", "Under review by the Change Advisory Board"},
+		{"itsm-chg-approval", "Approval", "Awaiting change approval"},
+		{"itsm-chg-rejected", "Rejected", "Change rejected"},
+		{"itsm-chg-scheduled", "Scheduled", "Approved and scheduled into an implementation window"},
+		{"itsm-chg-build_test", "Build & Test", "Built and tested in a pre-production environment"},
+		{"itsm-chg-implementing", "Implementing", "Change being implemented in the target environment"},
+		{"itsm-chg-rolled_back", "Rolled Back", "Implementation failed and was rolled back"},
+		{"itsm-chg-completed", "Completed", "Change implemented"},
+		{"itsm-chg-reviewed", "Reviewed", "Post-implementation review complete"},
+	},
+	transitions: []defaultChangeTransition{
+		{from: "", to: "itsm-chg-identified"},
+		{from: "itsm-chg-identified", to: "itsm-chg-triaged"},
+		{from: "itsm-chg-triaged", to: "itsm-chg-cab_review"},
+		{from: "itsm-chg-triaged", to: "itsm-chg-approval"},
+		{from: "itsm-chg-triaged", to: "itsm-chg-rejected"},
+		{from: "itsm-chg-cab_review", to: "itsm-chg-scheduled"},
+		{from: "itsm-chg-cab_review", to: "itsm-chg-rejected"},
+		{from: "itsm-chg-approval", to: "itsm-chg-scheduled"},
+		{from: "itsm-chg-approval", to: "itsm-chg-rejected"},
+		{from: "itsm-chg-scheduled", to: "itsm-chg-build_test"},
+		{from: "itsm-chg-build_test", to: "itsm-chg-build_test"},
+		{from: "itsm-chg-build_test", to: "itsm-chg-implementing"},
+		{from: "itsm-chg-implementing", to: "itsm-chg-completed"},
+		{from: "itsm-chg-implementing", to: "itsm-chg-rolled_back"},
+		{from: "itsm-chg-rolled_back", to: "itsm-chg-completed"},
+		{from: "itsm-chg-completed", to: "itsm-chg-reviewed"},
+	},
+}

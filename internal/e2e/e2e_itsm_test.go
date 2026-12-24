@@ -817,3 +817,425 @@ func TestITSMOpenAssetSearch(t *testing.T) {
 		t.Fatalf("re-enable public page: got %d: %s", st, snippet(b))
 	}
 }
+
+// TestITSMChangeManagement covers the change management module: the seeded
+// itsm-change-management workflow matches the contract exactly, change
+// creation lands in the workflow's initial status with a generated
+// reference, transitions validate against workflow_transitions (400 + the
+// allowed list otherwise), the outcome rule records success from
+// implementing and failed from rolled_back, CI links validate against the
+// asset table, the change calendar expands recurrences server-side and
+// surfaces open high-priority tickets as incidents, the KPI metrics match
+// hand-computed fixtures, and protected windows CRUD with strict validation.
+func TestITSMChangeManagement(t *testing.T) {
+	admin := e2eEnv.admin
+
+	// --- the seeded workflow matches the contract exactly -------------------
+	type chgEdge struct{ from, to string }
+	contractEdges := []chgEdge{
+		{"", "itsm-chg-identified"}, // NULL from-status = the initial state
+		{"itsm-chg-identified", "itsm-chg-triaged"},
+		{"itsm-chg-triaged", "itsm-chg-cab_review"},
+		{"itsm-chg-triaged", "itsm-chg-approval"},
+		{"itsm-chg-triaged", "itsm-chg-rejected"},
+		{"itsm-chg-cab_review", "itsm-chg-scheduled"},
+		{"itsm-chg-cab_review", "itsm-chg-rejected"},
+		{"itsm-chg-approval", "itsm-chg-scheduled"},
+		{"itsm-chg-approval", "itsm-chg-rejected"},
+		{"itsm-chg-scheduled", "itsm-chg-build_test"},
+		{"itsm-chg-build_test", "itsm-chg-build_test"}, // retest loop
+		{"itsm-chg-build_test", "itsm-chg-implementing"},
+		{"itsm-chg-implementing", "itsm-chg-completed"},
+		{"itsm-chg-implementing", "itsm-chg-rolled_back"},
+		{"itsm-chg-rolled_back", "itsm-chg-completed"},
+		{"itsm-chg-completed", "itsm-chg-reviewed"},
+	}
+	rows, err := e2eEnv.db.Query(`
+		SELECT COALESCE(f.builtin_key, ''), t.builtin_key
+		FROM workflow_transitions wt
+		JOIN workflows wf ON wf.id = wt.workflow_id
+		JOIN statuses t ON t.id = wt.to_status_id
+		LEFT JOIN statuses f ON f.id = wt.from_status_id
+		WHERE wf.builtin_key = 'itsm-change-management'`)
+	if err != nil {
+		t.Fatalf("query seeded change workflow: %v", err)
+	}
+	seeded := map[chgEdge]bool{}
+	for rows.Next() {
+		var e chgEdge
+		if err := rows.Scan(&e.from, &e.to); err != nil {
+			rows.Close()
+			t.Fatalf("scan seeded transition: %v", err)
+		}
+		seeded[e] = true
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		t.Fatalf("iterate seeded transitions: %v", err)
+	}
+	rows.Close()
+	if len(seeded) != len(contractEdges) {
+		t.Fatalf("seeded change workflow has %d transitions, want %d", len(seeded), len(contractEdges))
+	}
+	for _, e := range contractEdges {
+		if !seeded[e] {
+			t.Fatalf("seeded change workflow is missing transition %q -> %q", e.from, e.to)
+		}
+	}
+	if n := dbCount(t, "workflows", "builtin_key = 'itsm-change-management'"); n != 1 {
+		t.Fatalf("change workflow count = %d, want 1", n)
+	}
+	if n := dbCount(t, "status_categories", "builtin_key = 'itsm-change'"); n != 1 {
+		t.Fatalf("change status category count = %d, want 1", n)
+	}
+	if n := dbCount(t, "statuses", "builtin_key LIKE 'itsm-chg-%'"); n != 11 {
+		t.Fatalf("change status count = %d, want 11", n)
+	}
+	catRow := dbQueryOne(t, `SELECT color FROM status_categories WHERE builtin_key = 'itsm-change'`)
+	if got := cfStr(catRow["color"]); got != "#8b5cf6" {
+		t.Fatalf("change category color = %q, want #8b5cf6", got)
+	}
+
+	// Resolve the seeded status ids once.
+	ids := map[string]int{}
+	for _, key := range []string{
+		"itsm-chg-identified", "itsm-chg-triaged", "itsm-chg-cab_review",
+		"itsm-chg-approval", "itsm-chg-rejected", "itsm-chg-scheduled",
+		"itsm-chg-build_test", "itsm-chg-implementing", "itsm-chg-rolled_back",
+		"itsm-chg-completed", "itsm-chg-reviewed",
+	} {
+		row := dbQueryOne(t, `SELECT id FROM statuses WHERE builtin_key = ?`, key)
+		if cfInt(row["id"]) <= 0 {
+			t.Fatalf("seeded status %q missing", key)
+		}
+		ids[key] = cfInt(row["id"])
+	}
+
+	// --- seed one CI for links + metrics (cleanup deferred) -----------------
+	setRes, err := e2eEnv.db.Exec(`INSERT INTO asset_management_sets (name) VALUES (?)`, "E2E Change CI Set")
+	if err != nil {
+		t.Fatalf("seed change CI set: %v", err)
+	}
+	setID, _ := setRes.LastInsertId()
+	typeRes, err := e2eEnv.db.Exec(`INSERT INTO asset_types (set_id, name) VALUES (?, ?)`, setID, "Server")
+	if err != nil {
+		t.Fatalf("seed change CI type: %v", err)
+	}
+	typeID, _ := typeRes.LastInsertId()
+	assetRes, err := e2eEnv.db.Exec(`INSERT INTO assets (set_id, asset_type_id, title, asset_tag) VALUES (?, ?, ?, ?)`,
+		setID, typeID, "E2E Change DB Server", "E2E-CHG-001")
+	if err != nil {
+		t.Fatalf("seed change CI asset: %v", err)
+	}
+	assetID, _ := assetRes.LastInsertId()
+	t.Cleanup(func() {
+		if _, err := e2eEnv.db.Exec(`DELETE FROM itsm_change_cis WHERE asset_id = ?`, assetID); err != nil {
+			t.Errorf("cleanup change CI links: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM assets WHERE id = ?`, assetID); err != nil {
+			t.Errorf("cleanup change CI asset: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_types WHERE id = ?`, typeID); err != nil {
+			t.Errorf("cleanup change CI type: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_management_sets WHERE id = ?`, setID); err != nil {
+			t.Errorf("cleanup change CI set: %v", err)
+		}
+	})
+
+	now := time.Now().UTC()
+	changeBody := func(impact string, ws, we time.Time) map[string]any {
+		return map[string]any{
+			"title":        "E2E change",
+			"change_type":  "normal",
+			"risk":         "medium",
+			"impact":       impact,
+			"window_start": ws.Format(time.RFC3339),
+			"window_end":   we.Format(time.RFC3339),
+		}
+	}
+	createChange := func(body map[string]any) int {
+		st, b := admin.Post(t, "/api/itsm/changes", body)
+		wantStatus(t, "POST", "/api/itsm/changes", st, b, http.StatusCreated)
+		var created struct {
+			ID        int    `json:"id"`
+			Reference string `json:"reference"`
+		}
+		if err := json.Unmarshal(b, &created); err != nil || created.ID <= 0 {
+			t.Fatalf("created change has no id: %s", snippet(b))
+		}
+		if want := fmt.Sprintf("CHG-%05d", created.ID); created.Reference != want {
+			t.Fatalf("reference %q, want %q", created.Reference, want)
+		}
+		return created.ID
+	}
+	transition := func(changeID int, toKey string) []byte {
+		path := fmt.Sprintf("/api/itsm/changes/%d/transition", changeID)
+		st, b := admin.Post(t, path, map[string]any{"to_status_id": ids[toKey]})
+		wantStatus(t, "POST", path, st, b, http.StatusOK)
+		return b
+	}
+
+	// --- create lands in the initial status with the generated reference ----
+	baselineID := createChange(changeBody("none", now.Add(24*time.Hour), now.Add(26*time.Hour)))
+	st, b := admin.Get(t, fmt.Sprintf("/api/itsm/changes/%d", baselineID))
+	wantStatus(t, "GET", "GET /api/itsm/changes/{id}", st, b, http.StatusOK)
+	assertJSONField(t, b, "reference", fmt.Sprintf("CHG-%05d", baselineID))
+	assertJSONField(t, b, "status_name", "Identified")
+	assertJSONField(t, b, "status_category_name", "ITSM Change")
+	assertJSONField(t, b, "allowed_transitions.0.to_status_name", "Triaged")
+
+	// --- an illegal transition 400s with the allowed list -------------------
+	st, b = admin.Post(t, fmt.Sprintf("/api/itsm/changes/%d/transition", baselineID), map[string]any{
+		"to_status_id": ids["itsm-chg-completed"],
+	})
+	if st != http.StatusBadRequest {
+		t.Fatalf("illegal transition: got %d: %s", st, snippet(b))
+	}
+	var errBody struct {
+		Details struct {
+			Allowed []struct {
+				ToStatusID   int    `json:"to_status_id"`
+				ToStatusName string `json:"to_status_name"`
+			} `json:"allowed_transitions"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(b, &errBody); err != nil {
+		t.Fatalf("parse transition error: %v: %s", err, snippet(b))
+	}
+	if len(errBody.Details.Allowed) != 1 || errBody.Details.Allowed[0].ToStatusName != "Triaged" {
+		t.Fatalf("transition error allowed list = %+v, want exactly [Triaged]", errBody.Details.Allowed)
+	}
+
+	// --- happy path: …→build_test (retest)→implementing→completed = success -
+	happyID := createChange(changeBody("full_outage", now.AddDate(0, 0, -5), now.AddDate(0, 0, -2)))
+	for _, key := range []string{"itsm-chg-triaged", "itsm-chg-approval", "itsm-chg-scheduled", "itsm-chg-build_test", "itsm-chg-build_test", "itsm-chg-implementing", "itsm-chg-completed"} {
+		transition(happyID, key)
+	}
+	happyPath := fmt.Sprintf("/api/itsm/changes/%d", happyID)
+	st, b = admin.Get(t, happyPath)
+	wantStatus(t, "GET", happyPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "status_name", "Completed")
+	assertJSONField(t, b, "outcome", "success")
+
+	// --- rollback path: …→rolled_back→completed = failed --------------------
+	rollbackID := createChange(changeBody("full_outage", now.AddDate(0, 0, -5), now.AddDate(0, 0, -2)))
+	for _, key := range []string{"itsm-chg-triaged", "itsm-chg-cab_review", "itsm-chg-scheduled", "itsm-chg-build_test", "itsm-chg-implementing", "itsm-chg-rolled_back", "itsm-chg-completed"} {
+		transition(rollbackID, key)
+	}
+	st, b = admin.Get(t, fmt.Sprintf("/api/itsm/changes/%d", rollbackID))
+	wantStatus(t, "GET", "GET rollback change", st, b, http.StatusOK)
+	assertJSONField(t, b, "status_name", "Completed")
+	assertJSONField(t, b, "outcome", "failed")
+
+	// --- unknown CI reference 400s ------------------------------------------
+	badBody := changeBody("none", now.Add(48*time.Hour), now.Add(50*time.Hour))
+	badBody["asset_ids"] = []int{999999}
+	st, b = admin.Post(t, "/api/itsm/changes", badBody)
+	if st != http.StatusBadRequest {
+		t.Fatalf("unknown CI create: got %d: %s", st, snippet(b))
+	}
+
+	// --- update replaces fields + CI links ----------------------------------
+	updBody := changeBody("full_outage", now.AddDate(0, 0, -5), now.AddDate(0, 0, -2))
+	updBody["title"] = "E2E change updated"
+	updBody["team"] = "Platform"
+	updBody["approver"] = "e2e-admin"
+	updBody["release_name"] = "r-2026.12"
+	updBody["asset_ids"] = []int{int(assetID)}
+	st, b = admin.Put(t, happyPath, updBody)
+	wantStatus(t, "PUT", happyPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "title", "E2E change updated")
+	assertJSONField(t, b, "team", "Platform")
+	assertJSONField(t, b, "assets.0.title", "E2E Change DB Server")
+
+	// --- delete --------------------------------------------------------------
+	st, b = admin.Delete(t, fmt.Sprintf("/api/itsm/changes/%d", baselineID))
+	wantStatus(t, "DELETE", "DELETE /api/itsm/changes/{id}", st, b, http.StatusNoContent)
+	st, b = admin.Get(t, fmt.Sprintf("/api/itsm/changes/%d", baselineID))
+	wantStatus(t, "GET", "GET deleted change", st, b, http.StatusNotFound)
+
+	// --- calendar: recurrence expansion + incident rows ----------------------
+	typeRes2, err := e2eEnv.db.Query(`SELECT id FROM itsm_ticket_types WHERE is_active = TRUE ORDER BY id LIMIT 1`)
+	if err != nil {
+		t.Fatalf("query ticket types: %v", err)
+	}
+	var ticketTypeID int
+	if !typeRes2.Next() {
+		typeRes2.Close()
+		t.Fatal("no active ticket type for incident fixtures")
+	}
+	if err := typeRes2.Scan(&ticketTypeID); err != nil {
+		typeRes2.Close()
+		t.Fatalf("scan ticket type: %v", err)
+	}
+	typeRes2.Close()
+
+	var highID, medID int
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":          "E2E change incident (high)",
+		"ticket_type_id": ticketTypeID,
+		"priority":       "high",
+	})
+	wantStatus(t, "POST", "POST /api/itsm/tickets (high)", st, b, http.StatusCreated)
+	var highTicket struct {
+		ID int `json:"id"`
+	}
+	json.Unmarshal(b, &highTicket)
+	highID = highTicket.ID
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":          "E2E change non-incident (medium)",
+		"ticket_type_id": ticketTypeID,
+		"priority":       "medium",
+	})
+	wantStatus(t, "POST", "POST /api/itsm/tickets (medium)", st, b, http.StatusCreated)
+	var medTicket struct {
+		ID int `json:"id"`
+	}
+	json.Unmarshal(b, &medTicket)
+	medID = medTicket.ID
+
+	today := time.Date(now.Year(), now.Month(), now.Day(), 2, 0, 0, 0, time.UTC)
+	st, b = admin.Post(t, "/api/itsm/change-windows", map[string]any{
+		"name":       "E2E nightly blackout",
+		"kind":       "blackout",
+		"starts_at":  today.Format(time.RFC3339),
+		"ends_at":    today.Add(time.Hour).Format(time.RFC3339),
+		"recurrence": "DAILY",
+	})
+	wantStatus(t, "POST", "POST /api/itsm/change-windows", st, b, http.StatusCreated)
+
+	calFrom := today.AddDate(0, 0, -7).Format("2006-01-02")
+	calTo := today.AddDate(0, 0, 6).Format("2006-01-02")
+	st, b = admin.Get(t, "/api/itsm/change-calendar?from="+calFrom+"&to="+calTo)
+	wantStatus(t, "GET", "GET /api/itsm/change-calendar", st, b, http.StatusOK)
+	var cal struct {
+		Changes []struct {
+			ID int `json:"id"`
+		} `json:"changes"`
+		Windows []struct {
+			ID         int     `json:"id"`
+			Name       string  `json:"name"`
+			Kind       string  `json:"kind"`
+			Recurrence *string `json:"recurrence"`
+			StartsAt   string  `json:"starts_at"`
+		} `json:"windows"`
+		Incidents []struct {
+			ID        int    `json:"id"`
+			Reference string `json:"reference"`
+			Priority  string `json:"priority"`
+			Status    string `json:"status"`
+		} `json:"incidents"`
+	}
+	if err := json.Unmarshal(b, &cal); err != nil {
+		t.Fatalf("parse calendar: %v: %s", err, snippet(b))
+	}
+	blackoutOccurrences := 0
+	for _, win := range cal.Windows {
+		if win.Name == "E2E nightly blackout" {
+			blackoutOccurrences++
+		}
+	}
+	if blackoutOccurrences != 7 {
+		t.Fatalf("recurring blackout expanded to %d occurrences in [%s, %s], want 7", blackoutOccurrences, calFrom, calTo)
+	}
+	changeIDs := map[int]bool{}
+	for _, chg := range cal.Changes {
+		changeIDs[chg.ID] = true
+	}
+	if !changeIDs[happyID] || !changeIDs[rollbackID] {
+		t.Fatalf("calendar changes missing fixtures: %s", snippet(b))
+	}
+	highSeen, medSeen := false, false
+	for _, inc := range cal.Incidents {
+		switch inc.ID {
+		case highID:
+			highSeen = true
+			if inc.Priority != "high" || inc.Status != "open" {
+				t.Fatalf("incident row %+v, want high/open", inc)
+			}
+			if want := fmt.Sprintf("ITSM-%05d", highID); inc.Reference != want {
+				t.Fatalf("incident reference %q, want %q", inc.Reference, want)
+			}
+		case medID:
+			medSeen = true
+		}
+	}
+	if !highSeen {
+		t.Fatalf("calendar incidents missing the high-priority ticket: %s", snippet(b))
+	}
+	if medSeen {
+		t.Fatalf("calendar incidents must not include non-high tickets: %s", snippet(b))
+	}
+
+	// --- metrics on the controlled fixtures ---------------------------------
+	// Two full-outage changes with 72h windows inside the last 30 days, both
+	// completed, linked to the same single CI:
+	//   downtime = 2 × 72h = 144h; denominator = 1 CI × 30 days × 24h = 720h
+	//   availability = 100 × (1 − 144/720) = 80
+	//   success = 1 of (1 success + 1 failed) = 50%
+	st, b = admin.Get(t, "/api/itsm/change-metrics?days=30")
+	wantStatus(t, "GET", "GET /api/itsm/change-metrics", st, b, http.StatusOK)
+	assertJSONField(t, b, "availability_pct", 80)
+	assertJSONField(t, b, "success_rate_pct", 50)
+	assertJSONField(t, b, "total_changes", 2)
+	assertJSONField(t, b, "scheduled_changes", 0)
+	assertJSONField(t, b, "in_window_outage_hours", 144)
+	assertJSONField(t, b, "tracked_ci_count", 1)
+
+	// --- windows CRUD + validation 400s --------------------------------------
+	invalidBodies := []map[string]any{
+		{"name": "bad recurrence", "kind": "blackout", "starts_at": today.Format(time.RFC3339), "ends_at": today.Add(time.Hour).Format(time.RFC3339), "recurrence": "WEEKLY:MONDAY"},
+		{"name": "bad kind", "kind": "vacation", "starts_at": today.Format(time.RFC3339), "ends_at": today.Add(time.Hour).Format(time.RFC3339)},
+		{"name": "inverted window", "kind": "freeze", "starts_at": today.Add(2 * time.Hour).Format(time.RFC3339), "ends_at": today.Format(time.RFC3339)},
+	}
+	for i, body := range invalidBodies {
+		st, b = admin.Post(t, "/api/itsm/change-windows", body)
+		if st != http.StatusBadRequest {
+			t.Fatalf("invalid window body #%d: got %d: %s", i, st, snippet(b))
+		}
+	}
+	st, b = admin.Post(t, "/api/itsm/change-windows", map[string]any{
+		"name":       "E2E weekly maintenance",
+		"kind":       "maintenance",
+		"starts_at":  today.Add(48 * time.Hour).Format(time.RFC3339),
+		"ends_at":    today.Add(50 * time.Hour).Format(time.RFC3339),
+		"recurrence": "WEEKLY:MON,WED",
+	})
+	wantStatus(t, "POST", "POST /api/itsm/change-windows (valid)", st, b, http.StatusCreated)
+	var weeklyWin struct {
+		ID int `json:"id"`
+	}
+	json.Unmarshal(b, &weeklyWin)
+	st, b = admin.Get(t, "/api/itsm/change-windows")
+	wantStatus(t, "GET", "GET /api/itsm/change-windows", st, b, http.StatusOK)
+	var winList []struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(b, &winList); err != nil {
+		t.Fatalf("parse windows list: %v: %s", err, snippet(b))
+	}
+	foundWeekly := false
+	for _, win := range winList {
+		if win.ID == weeklyWin.ID {
+			foundWeekly = true
+		}
+	}
+	if !foundWeekly {
+		t.Fatalf("windows list missing the created window: %s", snippet(b))
+	}
+	st, b = admin.Put(t, fmt.Sprintf("/api/itsm/change-windows/%d", weeklyWin.ID), map[string]any{
+		"name":       "E2E weekly maintenance (renamed)",
+		"kind":       "maintenance",
+		"starts_at":  today.Add(48 * time.Hour).Format(time.RFC3339),
+		"ends_at":    today.Add(50 * time.Hour).Format(time.RFC3339),
+		"recurrence": "MONTHLY:15",
+	})
+	wantStatus(t, "PUT", "PUT /api/itsm/change-windows/{id}", st, b, http.StatusOK)
+	assertJSONField(t, b, "name", "E2E weekly maintenance (renamed)")
+	st, b = admin.Delete(t, fmt.Sprintf("/api/itsm/change-windows/%d", weeklyWin.ID))
+	wantStatus(t, "DELETE", "DELETE /api/itsm/change-windows/{id}", st, b, http.StatusNoContent)
+	st, b = admin.Delete(t, fmt.Sprintf("/api/itsm/change-windows/%d", weeklyWin.ID))
+	wantStatus(t, "DELETE", "DELETE deleted window", st, b, http.StatusNotFound)
+}

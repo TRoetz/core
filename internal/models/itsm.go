@@ -200,3 +200,159 @@ type ITSMDecision struct {
 	AssigneeUsername string `json:"assignee_username,omitempty"`
 	Summary          string `json:"summary"`
 }
+
+// ---------------------------------------------------------------------------
+// Change management (phase 4)
+// ---------------------------------------------------------------------------
+
+// Change request typology (create requires one of each enum).
+const (
+	ITSMChangeTypeStandard  = "standard"
+	ITSMChangeTypeNormal    = "normal"
+	ITSMChangeTypeEmergency = "emergency"
+
+	ITSMChangeRiskLow    = "low"
+	ITSMChangeRiskMedium = "medium"
+	ITSMChangeRiskHigh   = "high"
+
+	ITSMChangeImpactNone          = "none"
+	ITSMChangeImpactDegraded      = "degraded"
+	ITSMChangeImpactPartialOutage = "partial_outage"
+	ITSMChangeImpactFullOutage    = "full_outage"
+)
+
+// Outcome recorded when a change reaches "completed" (from implementing =
+// success, from rolled_back = failed).
+const (
+	ITSMChangeOutcomeSuccess = "success"
+	ITSMChangeOutcomeFailed  = "failed"
+)
+
+// Protected change window kinds.
+const (
+	ITSMChangeWindowKindMaintenance       = "maintenance"
+	ITSMChangeWindowKindBlackout          = "blackout"
+	ITSMChangeWindowKindFreeze            = "freeze"
+	ITSMChangeWindowKindBusinessEvent     = "business_event"
+	ITSMChangeWindowKindVendorMaintenance = "vendor_maintenance"
+	ITSMChangeWindowKindOutage            = "outage"
+)
+
+// Built-in ITSM change workflow identifiers. The workflow itself lives in the
+// shared workflow tables (seeded by the database layer, editable through
+// /admin/workflows); these keys are the stable handles the change handlers
+// use to resolve the initial status and apply the outcome rule.
+const (
+	ITSMChangeWorkflowBuiltinKey = "itsm-change-management"
+	ITSMChangeStatusIdentified   = "itsm-chg-identified"
+	ITSMChangeStatusTriaged      = "itsm-chg-triaged"
+	ITSMChangeStatusCABReview    = "itsm-chg-cab_review"
+	ITSMChangeStatusApproval     = "itsm-chg-approval"
+	ITSMChangeStatusRejected     = "itsm-chg-rejected"
+	ITSMChangeStatusScheduled    = "itsm-chg-scheduled"
+	ITSMChangeStatusBuildTest    = "itsm-chg-build_test"
+	ITSMChangeStatusImplementing = "itsm-chg-implementing"
+	ITSMChangeStatusRolledBack   = "itsm-chg-rolled_back"
+	ITSMChangeStatusCompleted    = "itsm-chg-completed"
+	ITSMChangeStatusReviewed     = "itsm-chg-reviewed"
+)
+
+// ITSMChange is one change request. The approval lifecycle rides the shared
+// workflow engine (WorkflowID/StatusID point at the seeded — and editable —
+// itsm-change-management workflow). Joined display fields (owner name, status
+// name, status category name, CI links, allowed transitions) are populated by
+// the handlers and never scanned directly.
+type ITSMChange struct {
+	ID                 int                       `json:"id"`
+	Reference          string                    `json:"reference"`
+	Title              string                    `json:"title"`
+	Description        string                    `json:"description"`
+	ChangeType         string                    `json:"change_type"`
+	Risk               string                    `json:"risk"`
+	Impact             string                    `json:"impact"`
+	OwnerID            *int                      `json:"owner_id"`
+	OwnerName          string                    `json:"owner_name"`
+	Team               string                    `json:"team"`
+	Approver           string                    `json:"approver"`
+	WindowStart        time.Time                 `json:"window_start"`
+	WindowEnd          time.Time                 `json:"window_end"`
+	LeadMinutes        int                       `json:"lead_minutes"`
+	BufferMinutes      int                       `json:"buffer_minutes"`
+	ReleaseName        string                    `json:"release_name"`
+	TicketID           *int                      `json:"ticket_id"`
+	TicketReference    string                    `json:"ticket_reference"`
+	StatusID           int                       `json:"status_id"`
+	StatusName         string                    `json:"status_name"`
+	StatusCategoryName string                    `json:"status_category_name"`
+	WorkflowID         int                       `json:"-"`       // server-managed; resolved from the seeded workflow at create
+	Outcome            *string                   `json:"outcome"` // success | failed; set when the change reaches "completed"
+	Assets             []ITSMChangeAssetRef      `json:"assets" db:"-"`
+	AllowedTransitions []ITSMChangeTransitionRef `json:"allowed_transitions" db:"-"`
+	CreatedAt          time.Time                 `json:"created_at"`
+	UpdatedAt          time.Time                 `json:"updated_at"`
+}
+
+// ITSMChangeAssetRef is one configuration item linked to a change.
+type ITSMChangeAssetRef struct {
+	ID       int    `json:"id"`
+	Title    string `json:"title"`
+	AssetTag string `json:"asset_tag,omitempty"`
+}
+
+// ITSMChangeTransitionRef is one workflow edge leaving the change's current
+// status, as offered by the change's own workflow.
+type ITSMChangeTransitionRef struct {
+	ToStatusID   int    `json:"to_status_id"`
+	ToStatusName string `json:"to_status_name"`
+}
+
+// ITSMChangeWindow is one protected change window (maintenance, blackout,
+// freeze, business event, vendor maintenance, outage). Recurrence is NULL for
+// one-off windows, otherwise DAILY | WEEKLY:DOW[,DOW] | MONTHLY:DD; the
+// calendar endpoint expands occurrences server-side.
+type ITSMChangeWindow struct {
+	ID          int       `json:"id"`
+	Name        string    `json:"name"`
+	Kind        string    `json:"kind"`
+	StartsAt    time.Time `json:"starts_at"`
+	EndsAt      time.Time `json:"ends_at"`
+	Recurrence  *string   `json:"recurrence"`
+	ChangeID    *int      `json:"change_id"`
+	Description string    `json:"description"`
+	CreatedBy   *int      `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// ITSMChangeIncident is one open helpdesk ticket surfaced on the change
+// calendar as an incident overlapping the queried range. Reference follows
+// the module's ticket-reference convention (ITSM-%05d).
+type ITSMChangeIncident struct {
+	ID        int    `json:"id"`
+	Reference string `json:"reference"`
+	Title     string `json:"title"`
+	Priority  string `json:"priority"`
+	Status    string `json:"status"`
+}
+
+// ITSMChangeCalendar is the month change calendar payload: changes whose
+// implementation window overlaps the range, protected windows expanded to
+// their occurrences in the range, and overlapping incident tickets.
+type ITSMChangeCalendar struct {
+	Changes   []ITSMChange         `json:"changes"`
+	Windows   []ITSMChangeWindow   `json:"windows"`
+	Incidents []ITSMChangeIncident `json:"incidents"`
+}
+
+// ITSMChangeMetrics is the change-management KPI payload: service availability
+// derived from outage-impact changes linked to CIs, and the change success
+// rate over recorded outcomes. SuccessRatePct is nil when no change has a
+// recorded outcome yet.
+type ITSMChangeMetrics struct {
+	AvailabilityPct     float64  `json:"availability_pct"`
+	SuccessRatePct      *float64 `json:"success_rate_pct"`
+	TotalChanges        int      `json:"total_changes"`
+	ScheduledChanges    int      `json:"scheduled_changes"`
+	InWindowOutageHours float64  `json:"in_window_outage_hours"`
+	TrackedCICount      int      `json:"tracked_ci_count"`
+}

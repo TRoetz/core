@@ -163,6 +163,9 @@ var smsSchemaPostgres string
 //go:embed schema/itsm_postgres.sql
 var itsmSchemaPostgres string
 
+//go:embed schema/itsm_changes_postgres.sql
+var itsmChangesSchemaPostgres string
+
 //go:embed schema/plans_postgres.sql
 var plansSchemaPostgres string
 
@@ -658,6 +661,7 @@ func (p *PostgresDB) getPostgresSchemaFiles() []schemaFile {
 		{"events_postgres.sql", eventsSchemaPostgres},
 		{"action_event_targets_postgres.sql", actionEventTargetsSchemaPostgres},
 		{"itsm_postgres.sql", itsmSchemaPostgres},
+		{"itsm_changes_postgres.sql", itsmChangesSchemaPostgres},
 	}
 }
 

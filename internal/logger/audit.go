@@ -1146,6 +1146,12 @@ const (
 	ActionITSMTicketTypeDelete = "itsm.ticket_type.delete"
 	ActionITSMConfigUpdate     = "itsm.config.update"
 	ActionITSMTriageRun        = "itsm.triage.run"
+
+	// ITSM change management module.
+	ActionITSMChangeCreate     = "itsm.change.create"
+	ActionITSMChangeUpdate     = "itsm.change.update"
+	ActionITSMChangeDelete     = "itsm.change.delete"
+	ActionITSMChangeTransition = "itsm.change.transition"
 )
 
 // Resource type constants
@@ -1291,4 +1297,5 @@ const (
 	ResourceITSMTicket     = "itsm_ticket"
 	ResourceITSMTicketType = "itsm_ticket_type"
 	ResourceITSMConfig     = "itsm_config"
+	ResourceITSMChange     = "itsm_change"
 )
