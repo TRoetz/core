@@ -5297,6 +5297,21 @@ var Catalog = []Migration{
 				('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm')
 			ON CONFLICT (key) DO NOTHING;`,
 	},
+	{
+		// Phase 3: link tickets to CMDB assets (configuration items). The
+		// column is added in place on both dialects; fresh installs already
+		// have it from the schema files, so the column check skips them.
+		Version:       "20261225_itsm_ticket_asset",
+		Name:          "ITSM: link tickets to CMDB assets",
+		CheckSQLite:   sqliteColumnCheck("itsm_tickets", "asset_id"),
+		CheckPostgres: pgColumnCheck("itsm_tickets", "asset_id"),
+		SQLite: `
+			ALTER TABLE itsm_tickets ADD COLUMN asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL;
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_asset ON itsm_tickets(asset_id);`,
+		Postgres: `
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL;
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_asset ON itsm_tickets(asset_id);`,
+	},
 }
 
 // checkITSMPublicIntakeSQLite reports whether the ITSM phase-2 effect is

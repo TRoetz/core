@@ -60,6 +60,9 @@ type ITSMTicket struct {
 	RequesterEmail       string              `json:"requester_email"`
 	AssigneeID           *int                `json:"assignee_id,omitempty"`
 	AssigneeName         string              `json:"assignee_name,omitempty" db:"-"`
+	AssetID              *int                `json:"asset_id,omitempty"`
+	AssetTitle           string              `json:"asset_title,omitempty" db:"-"`
+	AssetTag             string              `json:"asset_tag,omitempty" db:"-"`
 	CreatedBy            *int                `json:"created_by"`
 	CreatedByName        string              `json:"created_by_name" db:"-"`
 	Source               string              `json:"source"`                 // internal | public
@@ -71,6 +74,15 @@ type ITSMTicket struct {
 	Comments             []ITSMTicketComment `json:"comments,omitempty" db:"-"`
 	CreatedAt            time.Time           `json:"created_at"`
 	UpdatedAt            time.Time           `json:"updated_at"`
+}
+
+// ITSMAssetOption is one CMDB entry offered by the ticket-form CI picker.
+type ITSMAssetOption struct {
+	ID         int    `json:"id"`
+	Title      string `json:"title"`
+	AssetTag   string `json:"asset_tag,omitempty"`
+	SetName    string `json:"set_name,omitempty"`
+	StatusName string `json:"status_name,omitempty"`
 }
 
 // ITSMTicketComment is one thread entry on a ticket (text only). AuthorID is

@@ -16,6 +16,7 @@ import (
 	"windshift/internal/database"
 	"windshift/internal/logger"
 	"windshift/internal/models"
+	"windshift/internal/services"
 )
 
 // ITSMHandler serves the /api/itsm/* endpoints for the ITSM ticket module:
@@ -24,12 +25,17 @@ import (
 type ITSMHandler struct {
 	db           database.Database
 	llmManager   llmFeatureResolver // AI triage; nil until SetLLMManager wiring (server.go)
+	assetService *services.AssetApplicationService // CMDB CI picker; nil until SetAssetService wiring (server.go)
 	triagePoller *itsmTriagePoller  // background pending-public-ticket triage (itsm_triage.go)
 }
 
 func NewITSMHandler(db database.Database) *ITSMHandler {
 	return &ITSMHandler{db: db}
 }
+
+// SetAssetService wires the CMDB search used by the ticket-form CI picker
+// (server.go); without it the picker returns an empty list.
+func (h *ITSMHandler) SetAssetService(s *services.AssetApplicationService) { h.assetService = s }
 
 // Status/priority whitelists mirroring the schema CHECK constraints.
 var itsmStatuses = []string{
@@ -72,12 +78,14 @@ const itsmTicketColumns = `t.id, t.title, t.description, t.ticket_type_id, tt.na
 	t.requester_name, t.requester_email, t.assignee_id, COALESCE(a.first_name || ' ' || a.last_name, ''),
 	t.created_by, COALESCE(c.first_name || ' ' || c.last_name, ''),
 	t.source, t.triage_state, t.triage_summary, t.triage_at, t.triage_stepflow_status, t.triage_error,
+	t.asset_id, COALESCE(ast.title, ''), COALESCE(ast.asset_tag, ''),
 	t.created_at, t.updated_at`
 
 const itsmTicketJoins = `FROM itsm_tickets t
 	JOIN itsm_ticket_types tt ON tt.id = t.ticket_type_id
 	LEFT JOIN users a ON a.id = t.assignee_id
-	LEFT JOIN users c ON c.id = t.created_by`
+	LEFT JOIN users c ON c.id = t.created_by
+	LEFT JOIN assets ast ON ast.id = t.asset_id`
 
 func scanITSMTicket(row interface{ Scan(...any) error }) (*models.ITSMTicket, error) {
 	var t models.ITSMTicket
@@ -87,6 +95,7 @@ func scanITSMTicket(row interface{ Scan(...any) error }) (*models.ITSMTicket, er
 		&t.RequesterName, &t.RequesterEmail, &t.AssigneeID, &t.AssigneeName,
 		&createdBy, &t.CreatedByName,
 		&t.Source, &t.TriageState, &t.TriageSummary, &triageAt, &t.TriageStepflowStatus, &t.TriageError,
+		&t.AssetID, &t.AssetTitle, &t.AssetTag,
 		&t.CreatedAt, &t.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -566,6 +575,7 @@ func (h *ITSMHandler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		RequesterName  string `json:"requester_name"`
 		RequesterEmail string `json:"requester_email"`
 		AssigneeID     *int   `json:"assignee_id,omitempty"`
+		AssetID        *int   `json:"asset_id,omitempty"`
 	}
 	if err := newJSONDecoder(w, r).Decode(&in); err != nil {
 		respondBadRequest(w, r, "Invalid request body")
@@ -619,11 +629,26 @@ func (h *ITSMHandler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		assigneeID = *in.AssigneeID
 	}
 
+	// The CMDB link is optional; a positive id must reference an existing asset.
+	var assetID any
+	if in.AssetID != nil && *in.AssetID > 0 {
+		var exists bool
+		if err := h.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assets WHERE id = ?)`, *in.AssetID).Scan(&exists); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		if !exists {
+			respondBadRequest(w, r, "asset_id does not reference an existing configuration item")
+			return
+		}
+		assetID = *in.AssetID
+	}
+
 	res, err := h.db.ExecContext(ctx, `
-		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority, requester_name, requester_email, assignee_id, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority, requester_name, requester_email, assignee_id, created_by, asset_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.Title, in.Description, in.TicketTypeID, models.ITSMTicketStatusOpen, in.Priority,
-		strings.TrimSpace(in.RequesterName), strings.TrimSpace(in.RequesterEmail), assigneeID, user.ID)
+		strings.TrimSpace(in.RequesterName), strings.TrimSpace(in.RequesterEmail), assigneeID, user.ID, assetID)
 	if err != nil {
 		respondInternalError(w, r, err)
 		return
@@ -635,10 +660,14 @@ func (h *ITSMHandler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		respondInternalError(w, r, err)
 		return
 	}
-	logAuditWithDetails(h.db, r, user, logger.ActionITSMTicketCreate, logger.ResourceITSMTicket, &ticket.ID, ticket.Title, map[string]any{
+	auditCreate := map[string]any{
 		"ticket_type_id": ticket.TicketTypeID,
 		"priority":       ticket.Priority,
-	})
+	}
+	if ticket.AssetID != nil {
+		auditCreate["asset_id"] = *ticket.AssetID
+	}
+	logAuditWithDetails(h.db, r, user, logger.ActionITSMTicketCreate, logger.ResourceITSMTicket, &ticket.ID, ticket.Title, auditCreate)
 	respondJSONCreated(w, ticket)
 }
 
@@ -708,6 +737,7 @@ func (h *ITSMHandler) UpdateTicket(w http.ResponseWriter, r *http.Request) {
 		RequesterName  *string `json:"requester_name,omitempty"`
 		RequesterEmail *string `json:"requester_email,omitempty"`
 		AssigneeID     *int    `json:"assignee_id,omitempty"`
+		AssetID        *int    `json:"asset_id,omitempty"`
 	}
 	if err := newJSONDecoder(w, r).Decode(&in); err != nil {
 		respondBadRequest(w, r, "Invalid request body")
@@ -786,14 +816,37 @@ func (h *ITSMHandler) UpdateTicket(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Tri-state CMDB link merge: absent = keep, 0 = clear, >0 = set.
+	newAsset := existing.AssetID
+	if in.AssetID != nil {
+		switch {
+		case *in.AssetID == 0:
+			newAsset = nil // explicit clear
+		case *in.AssetID > 0:
+			var exists bool
+			if err := h.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM assets WHERE id = ?)`, *in.AssetID).Scan(&exists); err != nil {
+				respondInternalError(w, r, err)
+				return
+			}
+			if !exists {
+				respondBadRequest(w, r, "asset_id does not reference an existing configuration item")
+				return
+			}
+			newAsset = in.AssetID
+		default:
+			respondBadRequest(w, r, "asset_id must be a positive integer")
+			return
+		}
+	}
+
 	_, err = h.db.ExecContext(ctx, `
 		UPDATE itsm_tickets SET
 			title = ?, description = ?, ticket_type_id = ?, status = ?, priority = ?,
-			requester_name = ?, requester_email = ?, assignee_id = ?, updated_at = CURRENT_TIMESTAMP
+			requester_name = ?, requester_email = ?, assignee_id = ?, asset_id = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?`,
 		title, orKeep(in.Description, existing.Description), ticketTypeID, status, priority,
 		orKeep(in.RequesterName, existing.RequesterName), orKeep(in.RequesterEmail, existing.RequesterEmail),
-		nullInt(newAssignee), id)
+		nullInt(newAssignee), nullInt(newAsset), id)
 	if err != nil {
 		respondInternalError(w, r, err)
 		return

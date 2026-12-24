@@ -42,6 +42,10 @@ func RegisterITSMDoutes(deps *Deps) {
 	// Assignee picker source (itsm.view holders must not need users:read).
 	api.HandleH("GET /itsm/user-options", auth(itsmView(http.HandlerFunc(deps.ITSM.ListUserOptions))))
 
+	// CMDB CI picker source for the ticket form (itsm.view; the result set is
+	// filtered per-caller by asset-set visibility).
+	api.HandleH("GET /itsm/asset-search", auth(itsmView(http.HandlerFunc(deps.ITSM.SearchAssets))))
+
 	// Public intake webform (phase 2): unauthenticated and rate-limited like
 	// the portal/SMS public forms; tickets land in the AI triage queue.
 	api.HandleH("GET /itsm/public/config", deps.PortalSubmitLimiter.Limit(http.HandlerFunc(deps.ITSM.PublicConfig)))

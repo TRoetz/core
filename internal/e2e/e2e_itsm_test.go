@@ -402,3 +402,114 @@ func TestITSMOpenIntakeAndAITriage(t *testing.T) {
 	st, b = admin.Delete(t, "/api/admin/llm-connections/"+strconv.Itoa(conn.ID))
 	wantStatus(t, "DELETE", "/api/admin/llm-connections/{id}", st, b, http.StatusNoContent)
 }
+
+// TestITSMTicketAssetLink covers the CMDB integration (phase 3): the
+// ticket-form CI picker searches assets the caller may view, tickets can be
+// linked to a configuration item, the link round-trips through the joined
+// list/detail reads, invalid links are rejected, and clearing works.
+func TestITSMTicketAssetLink(t *testing.T) {
+	admin := e2eEnv.admin
+
+	// Seed a CMDB set + type + asset directly; the picker reads through the
+	// asset application service and the e2e admin sees every set.
+	setRes, err := e2eEnv.db.Exec(`INSERT INTO asset_management_sets (name) VALUES (?)`, "E2E CMDB Set")
+	if err != nil {
+		t.Fatalf("insert asset set: %v", err)
+	}
+	setID, _ := setRes.LastInsertId()
+	typeRes, err := e2eEnv.db.Exec(`INSERT INTO asset_types (set_id, name) VALUES (?, ?)`, setID, "Laptop")
+	if err != nil {
+		t.Fatalf("insert asset type: %v", err)
+	}
+	typeID, _ := typeRes.LastInsertId()
+	assetRes, err := e2eEnv.db.Exec(`INSERT INTO assets (set_id, asset_type_id, title, asset_tag) VALUES (?, ?, ?, ?)`,
+		setID, typeID, "ThinkPad X1 E2E", "E2E-CI-001")
+	if err != nil {
+		t.Fatalf("insert asset: %v", err)
+	}
+	assetID, _ := assetRes.LastInsertId()
+	defer func() {
+		if _, err := e2eEnv.db.Exec(`DELETE FROM assets WHERE id = ?`, assetID); err != nil {
+			t.Errorf("cleanup asset: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_types WHERE id = ?`, typeID); err != nil {
+			t.Errorf("cleanup asset type: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`DELETE FROM asset_management_sets WHERE id = ?`, setID); err != nil {
+			t.Errorf("cleanup asset set: %v", err)
+		}
+	}()
+
+	// The picker finds the asset by keyword.
+	st, b := admin.Get(t, "/api/itsm/asset-search?q=ThinkPad")
+	wantStatus(t, "GET", "/api/itsm/asset-search", st, b, http.StatusOK)
+	var options []struct {
+		ID       int `json:"id"`
+		AssetTag string `json:"asset_tag"`
+	}
+	if err := json.Unmarshal(b, &options); err != nil {
+		t.Fatalf("invalid asset search JSON: %v: %s", err, snippet(b))
+	}
+	if len(options) != 1 || options[0].ID != int(assetID) || options[0].AssetTag != "E2E-CI-001" {
+		t.Fatalf("asset search did not return the seeded asset: %s", snippet(b))
+	}
+
+	// A ticket type for the linked ticket.
+	st, b = admin.Get(t, "/api/itsm/ticket-types")
+	wantStatus(t, "GET", "/api/itsm/ticket-types", st, b, http.StatusOK)
+	var types []struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &types); err != nil || len(types) == 0 {
+		t.Fatalf("no ticket types available: %s", snippet(b))
+	}
+
+	// Create a ticket linked to the CI; the joined display fields come back.
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":          "E2E ITSM asset link",
+		"ticket_type_id": types[0].ID,
+		"asset_id":       assetID,
+	})
+	wantStatus(t, "POST", "/api/itsm/tickets", st, b, http.StatusCreated)
+	assertJSONField(t, b, "asset_title", "ThinkPad X1 E2E")
+	assertJSONField(t, b, "asset_tag", "E2E-CI-001")
+	var ticket struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &ticket); err != nil || ticket.ID <= 0 {
+		t.Fatalf("created ticket has no id: %s", snippet(b))
+	}
+	ticketPath := "/api/itsm/tickets/" + strconv.Itoa(ticket.ID)
+	defer func() {
+		st, b := admin.Delete(t, ticketPath)
+		if st != http.StatusNoContent {
+			t.Errorf("cleanup ticket: got %d: %s", st, snippet(b))
+		}
+	}()
+
+	// The link survives a detail read.
+	st, b = admin.Get(t, ticketPath)
+	wantStatus(t, "GET", ticketPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "asset_id", int(assetID))
+
+	// An unknown asset is rejected.
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":          "E2E ITSM bad asset",
+		"ticket_type_id": types[0].ID,
+		"asset_id":       999999,
+	})
+	if st != http.StatusBadRequest {
+		t.Fatalf("unknown asset_id: got %d want 400: %s", st, snippet(b))
+	}
+
+	// Updating to 0 clears the link (asset_id is omitted when null).
+	st, b = admin.Put(t, ticketPath, map[string]any{"asset_id": 0})
+	wantStatus(t, "PUT", ticketPath, st, b, http.StatusOK)
+	var upd map[string]any
+	if err := json.Unmarshal(b, &upd); err != nil {
+		t.Fatalf("invalid update JSON: %v: %s", err, snippet(b))
+	}
+	if v, ok := upd["asset_id"]; ok && v != nil {
+		t.Fatalf("asset_id should be cleared, got %v", v)
+	}
+}

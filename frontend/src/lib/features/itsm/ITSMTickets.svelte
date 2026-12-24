@@ -193,6 +193,7 @@
             <th class="px-3 py-2 font-medium">{t('itsm.colNumber')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.colTitle')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.colType')}</th>
+            <th class="px-3 py-2 font-medium">{t('itsm.colAsset')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.colStatus')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.colPriority')}</th>
             <th class="px-3 py-2 font-medium">{t('itsm.colAssignee')}</th>
@@ -212,6 +213,9 @@
                 {ticket.title}
               </td>
               <td class="px-3 py-2">{ticket.ticket_type_name ?? '—'}</td>
+              <td class="max-w-40 truncate px-3 py-2" title={ticket.asset_title ?? ''}>
+                {ticket.asset_title || '—'}
+              </td>
               <td class="px-3 py-2">
                 <Badge variant={STATUS_META[ticket.status]?.variant ?? 'neutral'}>
                   {statusLabel(ticket.status)}

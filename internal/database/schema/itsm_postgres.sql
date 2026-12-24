@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS itsm_tickets (
 	requester_name TEXT NOT NULL DEFAULT '',   -- free text: ticket is logged on behalf of anyone
 	requester_email TEXT NOT NULL DEFAULT '',
 	assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,  -- CMDB configuration item this ticket is about
 	created_by INTEGER REFERENCES users(id) ON DELETE RESTRICT,  -- NULL for public-intake tickets
 	source TEXT NOT NULL DEFAULT 'internal' CHECK (source IN ('internal', 'public')),
 	triage_state TEXT NOT NULL DEFAULT 'none' CHECK (triage_state IN ('none', 'pending', 'triaged', 'failed')),
@@ -50,6 +51,7 @@ CREATE INDEX IF NOT EXISTS idx_itsm_tickets_status ON itsm_tickets(status);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_type ON itsm_tickets(ticket_type_id);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee ON itsm_tickets(assignee_id);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_triage_state ON itsm_tickets(triage_state);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_asset ON itsm_tickets(asset_id);
 
 -- ---------------------------------------------------------------------------
 -- 3. COMMENTS (text only; no attachments in this iteration)

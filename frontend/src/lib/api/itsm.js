@@ -25,6 +25,10 @@ export const itsm = {
   // Assignee picker source for the ticket form.
   userOptions: () => fetchAPI('/itsm/user-options'),
 
+  // CMDB CI picker source for the ticket form (keyword search over the
+  // assets the caller may view).
+  assetSearch: (q) => fetchAPI('/itsm/asset-search?q=' + encodeURIComponent(q)),
+
   // Public (unauthenticated) intake endpoints; rate-limited server-side.
   publicConfig: () => fetchAPI('/itsm/public/config'),
   publicCreateTicket: (data) => post('/itsm/public/tickets', data),

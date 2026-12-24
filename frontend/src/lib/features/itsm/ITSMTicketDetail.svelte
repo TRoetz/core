@@ -125,6 +125,15 @@
           <dd style="color: var(--ds-text);">{ticket.assignee_name || t('itsm.unassigned')}</dd>
         </div>
         <div>
+          <dt class="text-xs" style="color: var(--ds-text-subtle);">{t('itsm.fieldAsset')}</dt>
+          <dd style="color: var(--ds-text);">
+            {ticket.asset_title || '—'}
+            {#if ticket.asset_tag}
+              <span class="block text-xs" style="color: var(--ds-text-subtle);">{ticket.asset_tag}</span>
+            {/if}
+          </dd>
+        </div>
+        <div>
           <dt class="text-xs" style="color: var(--ds-text-subtle);">{t('itsm.requester')}</dt>
           <dd style="color: var(--ds-text);">
             {ticket.requester_name || '—'}
