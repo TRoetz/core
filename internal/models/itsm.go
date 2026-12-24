@@ -31,18 +31,18 @@ const (
 // types stay visible to managers (they keep their existing tickets) but
 // reject new tickets.
 type ITSMTicketType struct {
-	ID           int       `json:"id"`
-	Name         string    `json:"name"`
-	Description  string    `json:"description"`
-	Icon         string    `json:"icon"`
-	Color        string    `json:"color"`
-	IsActive     bool      `json:"is_active"`
-	DisplayOrder int       `json:"display_order"`
+	ID              int            `json:"id"`
+	Name            string         `json:"name"`
+	Description     string         `json:"description"`
+	Icon            string         `json:"icon"`
+	Color           string         `json:"color"`
+	IsActive        bool           `json:"is_active"`
+	DisplayOrder    int            `json:"display_order"`
 	TicketCount     int            `json:"ticket_count" db:"-"`     // joined COUNT, for the manage table
 	AssetTypes      []ITSMAssetRef `json:"asset_types" db:"-"`      // CMDB scope: attached asset types
 	AssetCategories []ITSMAssetRef `json:"asset_categories" db:"-"` // CMDB scope: attached asset categories
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	CreatedAt       time.Time      `json:"created_at"`
+	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
 // ITSMAssetRef is a CMDB asset type / category reference attached to a ticket
