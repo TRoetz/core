@@ -1151,6 +1151,11 @@ export default {
     fieldPriority: 'Priorität',
     fieldStatus: 'Status',
     fieldAssignee: 'Bearbeiter',
+    fieldAssigneeGroup: 'Gruppe',
+    fieldBacklogWorkspace: 'Backlog-Bereich',
+    fieldBacklogItemType: 'Elementtyp',
+    badgeGroup: 'Gruppe',
+    fieldBacklogTask: 'Backlog-Aufgabe',
     fieldAsset: 'Konfigurationselement',
     fieldAssetTypes: 'Assettypen',
     fieldAssetCategories: 'Assetkategorien',
@@ -1248,6 +1253,9 @@ export default {
 
     configPublicEnabled: 'Öffentliche Ticketseite',
     configPublicEnabledHint: 'Erlauben Sie jedem mit dem Link, ohne Anmeldung Tickets zu senden.',
+    configBacklogAssignment: 'Backlog-Zuweisung aktivieren',
+    configBacklogAssignmentHint:
+      'Ermöglicht es, ein Ticket einem Backlog-Bereich und Elementtyp für nachfolgende Arbeiten zuzuordnen.',
     configAiTriage: 'KI-Triage',
     configAiTriageHint: 'Neue öffentliche Tickets automatisch klassifizieren, priorisieren und zusammenfassen.',
     configPrompt: 'Triage-Prompt',

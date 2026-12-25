@@ -1008,6 +1008,11 @@ export default {
     fieldPriority: 'Priorytet',
     fieldStatus: 'Status',
     fieldAssignee: 'Wykonawca',
+    fieldAssigneeGroup: 'Grupa',
+    fieldBacklogWorkspace: 'Przestrzeń backlogu',
+    fieldBacklogItemType: 'Typ elementu',
+    badgeGroup: 'Grupa',
+    fieldBacklogTask: 'Zadanie backlogu',
     fieldAsset: 'Element konfiguracji',
     fieldAssetTypes: 'Typy zasobów',
     fieldAssetCategories: 'Kategorie zasobów',
@@ -1105,6 +1110,9 @@ export default {
 
     configPublicEnabled: 'Publiczna strona zgłoszeń',
     configPublicEnabledHint: 'Pozwól każdemu z linkiem zgłaszać tickety bez logowania.',
+    configBacklogAssignment: 'Włącz przypisywanie do backlogu',
+    configBacklogAssignmentHint:
+      'Pozwala przypisać zgłoszenie do przestrzeni backlogu i typu elementu na potrzeby dalszej pracy.',
     configAiTriage: 'Triaż AI',
     configAiTriageHint: 'Automatyczne klasyfikowanie, priorytetyzowanie i podsumowywanie nowych publicznych zgłoszeń.',
     configPrompt: 'Prompt triażu',

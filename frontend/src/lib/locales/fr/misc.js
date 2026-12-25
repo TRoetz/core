@@ -1614,6 +1614,11 @@ export default {
     fieldPriority: 'Priorité',
     fieldStatus: 'Statut',
     fieldAssignee: 'Assigné',
+    fieldAssigneeGroup: 'Groupe',
+    fieldBacklogWorkspace: 'Espace backlog',
+    fieldBacklogItemType: "Type d'élément",
+    badgeGroup: 'Groupe',
+    fieldBacklogTask: 'Tâche de backlog',
     fieldAsset: 'Élément de configuration',
     fieldAssetTypes: "Types d'actif",
     fieldAssetCategories: "Catégories d'actif",
@@ -1711,6 +1716,9 @@ export default {
 
     configPublicEnabled: 'Page publique de tickets',
     configPublicEnabledHint: 'Permettre à toute personne disposant du lien de soumettre des tickets sans connexion.',
+    configBacklogAssignment: "Activer l'affectation au backlog",
+    configBacklogAssignmentHint:
+      "Permet d'affecter un ticket à un espace backlog et à un type d'élément pour le suivi.",
     configAiTriage: 'Triage par IA',
     configAiTriageHint: 'Classer, prioriser et résumer automatiquement les nouveaux tickets publics.',
     configPrompt: 'Invite de triage',

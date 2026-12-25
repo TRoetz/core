@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -1238,4 +1239,257 @@ func TestITSMChangeManagement(t *testing.T) {
 	wantStatus(t, "DELETE", "DELETE /api/itsm/change-windows/{id}", st, b, http.StatusNoContent)
 	st, b = admin.Delete(t, fmt.Sprintf("/api/itsm/change-windows/%d", weeklyWin.ID))
 	wantStatus(t, "DELETE", "DELETE deleted window", st, b, http.StatusNotFound)
+}
+
+// TestITSMTicketGroupBacklogAssignment covers ITSM phase 5: the
+// assignee-group / backlog picker source, group assignment on tickets, and
+// the gated backlog-task assignment (config toggle, item filing on create
+// and on workspace change, 400 when the toggle is off).
+func TestITSMTicketGroupBacklogAssignment(t *testing.T) {
+	admin := e2eEnv.admin
+
+	// Seed a group with two active members (direct SQL: the cookie API has
+	// no members-for-caller endpoint) and a workspace to file backlog tasks in.
+	memberA := createUser(t, "e2e-itsm-agr1@example.test", "e2eitsmagr1", "E2eItsMAgr1!1")
+	memberB := createUser(t, "e2e-itsm-agr2@example.test", "e2eitsmagr2", "E2eItsMAgr2!1")
+	groupRes, err := e2eEnv.db.Exec(`INSERT INTO groups (name, description, is_active) VALUES ('E2E Assign Group', 'e2e assignee group', true)`)
+	if err != nil {
+		t.Fatalf("seed assign group: %v", err)
+	}
+	groupID, _ := groupRes.LastInsertId()
+	for _, uid := range []int{memberA, memberB} {
+		if _, err := e2eEnv.db.Exec(`INSERT INTO group_members (group_id, user_id) VALUES (?, ?)`, groupID, uid); err != nil {
+			t.Fatalf("seed group member: %v", err)
+		}
+	}
+	wsKey := wscfgWSKey(t)
+	wsID := createWorkspace(t, admin, wsKey)
+
+	var ticketIDs, itemIDs []int
+	t.Cleanup(func() {
+		// LIFO: tickets (comments cascade) -> filed items -> group (members
+		// cascade) -> reset the module toggle so later tests see the default.
+		deleteByIDs := func(table string, ids []int) {
+			if len(ids) == 0 {
+				return
+			}
+			ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+			args := make([]any, len(ids))
+			for i, id := range ids {
+				args[i] = id
+			}
+			if _, err := e2eEnv.db.Exec(`DELETE FROM `+table+` WHERE id IN (`+ph+`)`, args...); err != nil {
+				t.Errorf("cleanup %s: %v", table, err)
+			}
+		}
+		deleteByIDs("itsm_tickets", ticketIDs)
+		deleteByIDs("items", itemIDs)
+		if _, err := e2eEnv.db.Exec(`DELETE FROM groups WHERE id = ?`, groupID); err != nil {
+			t.Errorf("cleanup assign group: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`UPDATE system_settings SET value = 'false' WHERE key = 'itsm.backlog_assignment_enabled'`); err != nil {
+			t.Errorf("reset backlog toggle: %v", err)
+		}
+	})
+
+	typeIDRow := dbQueryOne(t, `SELECT id FROM itsm_ticket_types ORDER BY id LIMIT 1`)
+	if typeIDRow == nil {
+		t.Fatal("no ticket types seeded")
+	}
+	typeID := cfInt(typeIDRow["id"])
+
+	// 1. Assign-options: the seeded group is listed with both members; the
+	// backlog toggle defaults to off; the caller's workspace and item types
+	// are offered.
+	st, b := admin.Get(t, "/api/itsm/assign-options")
+	wantStatus(t, "GET", "/api/itsm/assign-options", st, b, http.StatusOK)
+	var opts struct {
+		Groups []struct {
+			ID      int    `json:"id"`
+			Name    string `json:"name"`
+			Members []struct {
+				ID   int    `json:"id"`
+				Name string `json:"name"`
+			} `json:"members"`
+		} `json:"groups"`
+		Backlog struct {
+			Enabled    bool `json:"enabled"`
+			Workspaces []struct {
+				ID   int    `json:"id"`
+				Name string `json:"name"`
+				Key  string `json:"key"`
+			} `json:"workspaces"`
+			ItemTypes []struct {
+				ID   int    `json:"id"`
+				Name string `json:"name"`
+			} `json:"item_types"`
+		} `json:"backlog"`
+	}
+	if err := json.Unmarshal(b, &opts); err != nil {
+		t.Fatalf("assign-options JSON: %v: %s", err, snippet(b))
+	}
+	groupSeen, wsSeen, memberASeen, memberBSeen := false, false, false, false
+	for _, g := range opts.Groups {
+		if int64(g.ID) != groupID {
+			continue
+		}
+		groupSeen = true
+		if g.Name != "E2E Assign Group" {
+			t.Errorf("group name = %q, want %q", g.Name, "E2E Assign Group")
+		}
+		for _, m := range g.Members {
+			if m.ID == memberA {
+				memberASeen = true
+			}
+			if m.ID == memberB {
+				memberBSeen = true
+			}
+		}
+	}
+	if !groupSeen {
+		t.Fatalf("assign-options missing group %d: %s", groupID, snippet(b))
+	}
+	if !memberASeen || !memberBSeen {
+		t.Errorf("group members missing seeded users %d/%d: %s", memberA, memberB, snippet(b))
+	}
+	if opts.Backlog.Enabled {
+		t.Error("backlog assignment should be disabled by default")
+	}
+	for _, w := range opts.Backlog.Workspaces {
+		if w.ID == wsID {
+			wsSeen = true
+		}
+	}
+	if !wsSeen {
+		t.Errorf("assign-options workspaces missing %d: %s", wsID, snippet(b))
+	}
+	if len(opts.Backlog.ItemTypes) == 0 {
+		t.Error("assign-options missing item types")
+	}
+
+	// 2. Group-only assignment: the detail carries the group name.
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":             "E2E ITSM group ticket",
+		"ticket_type_id":    typeID,
+		"assignee_group_id": groupID,
+	})
+	wantStatus(t, "POST", "/api/itsm/tickets", st, b, http.StatusCreated)
+	var groupTicket struct {
+		ID                int    `json:"id"`
+		AssigneeGroupName string `json:"assignee_group_name"`
+	}
+	if err := json.Unmarshal(b, &groupTicket); err != nil {
+		t.Fatalf("created ticket JSON: %v: %s", err, snippet(b))
+	}
+	ticketIDs = append(ticketIDs, groupTicket.ID)
+	assertJSONField(t, b, "assignee_group_id", int(groupID))
+	assertJSONField(t, b, "assignee_group_name", "E2E Assign Group")
+	ticketPath := fmt.Sprintf("/api/itsm/tickets/%d", groupTicket.ID)
+	st, b = admin.Get(t, ticketPath)
+	wantStatus(t, "GET", ticketPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "assignee_group_name", "E2E Assign Group")
+
+	// 3. Assign to a group member: both the assignee and the group stay set.
+	st, b = admin.Put(t, ticketPath, map[string]any{"assignee_id": memberA})
+	wantStatus(t, "PUT", ticketPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "assignee_id", memberA)
+	assertJSONField(t, b, "assignee_group_id", int(groupID))
+
+	// 4. Enable backlog; create a ticket with workspace + item type: the
+	// task is filed in the workspace and linked to the ticket.
+	st, b = admin.Put(t, "/api/itsm/config", map[string]any{"backlog_assignment_enabled": true})
+	wantStatus(t, "PUT", "/api/itsm/config", st, b, http.StatusOK)
+	assertJSONField(t, b, "backlog_assignment_enabled", true)
+
+	itemTypeID := cfAnyItemType(t)
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":                "E2E ITSM backlog ticket",
+		"ticket_type_id":       typeID,
+		"priority":             "high",
+		"backlog_workspace_id": wsID,
+		"backlog_item_type_id": itemTypeID,
+	})
+	wantStatus(t, "POST", "/api/itsm/tickets", st, b, http.StatusCreated)
+	var backlogTicket struct {
+		ID                   int    `json:"id"`
+		BacklogItemID        *int   `json:"backlog_item_id"`
+		BacklogItemReference string `json:"backlog_item_reference"`
+	}
+	if err := json.Unmarshal(b, &backlogTicket); err != nil {
+		t.Fatalf("backlog ticket JSON: %v: %s", err, snippet(b))
+	}
+	ticketIDs = append(ticketIDs, backlogTicket.ID)
+	if backlogTicket.BacklogItemID == nil {
+		t.Fatalf("backlog ticket missing backlog_item_id: %s", snippet(b))
+	}
+	itemIDs = append(itemIDs, *backlogTicket.BacklogItemID)
+	if !strings.HasPrefix(backlogTicket.BacklogItemReference, wsKey+"-") {
+		t.Errorf("backlog_item_reference = %q, want prefix %q", backlogTicket.BacklogItemReference, wsKey+"-")
+	}
+	itemRow := dbQueryOne(t, `
+		SELECT i.workspace_id, i.title, p.name AS priority
+		FROM items i JOIN priorities p ON p.id = i.priority_id
+		WHERE i.id = ?`, *backlogTicket.BacklogItemID)
+	if itemRow == nil {
+		t.Fatalf("filed item %d not found", *backlogTicket.BacklogItemID)
+	}
+	if cfInt(itemRow["workspace_id"]) != wsID {
+		t.Errorf("filed item workspace = %v, want %d", itemRow["workspace_id"], wsID)
+	}
+	if itemRow["title"] != "E2E ITSM backlog ticket" {
+		t.Errorf("filed item title = %v", itemRow["title"])
+	}
+	if !strings.EqualFold(fmt.Sprint(itemRow["priority"]), "high") {
+		t.Errorf("filed item priority = %v, want High", itemRow["priority"])
+	}
+
+	// 5. Update: setting a backlog workspace on a ticket that had none files
+	// one task; repeating the same workspace never duplicates.
+	st, b = admin.Put(t, ticketPath, map[string]any{"backlog_workspace_id": wsID})
+	wantStatus(t, "PUT", ticketPath, st, b, http.StatusOK)
+	var linkedTicket struct {
+		BacklogItemID *int `json:"backlog_item_id"`
+	}
+	if err := json.Unmarshal(b, &linkedTicket); err != nil {
+		t.Fatalf("linked ticket JSON: %v: %s", err, snippet(b))
+	}
+	if linkedTicket.BacklogItemID == nil {
+		t.Fatalf("updated ticket missing backlog_item_id: %s", snippet(b))
+	}
+	itemIDs = append(itemIDs, *linkedTicket.BacklogItemID)
+	if *linkedTicket.BacklogItemID == *backlogTicket.BacklogItemID {
+		t.Error("workspace change should file a fresh item")
+	}
+	itemsBefore := dbCount(t, "items", "workspace_id = ?", wsID)
+	st, b = admin.Put(t, ticketPath, map[string]any{"backlog_workspace_id": wsID})
+	wantStatus(t, "PUT", ticketPath, st, b, http.StatusOK)
+	var sameTicket struct {
+		BacklogItemID *int `json:"backlog_item_id"`
+	}
+	if err := json.Unmarshal(b, &sameTicket); err != nil {
+		t.Fatalf("same-workspace ticket JSON: %v: %s", err, snippet(b))
+	}
+	if sameTicket.BacklogItemID == nil || *sameTicket.BacklogItemID != *linkedTicket.BacklogItemID {
+		t.Errorf("same-workspace update changed the item link: %v", sameTicket.BacklogItemID)
+	}
+	if after := dbCount(t, "items", "workspace_id = ?", wsID); after != itemsBefore {
+		t.Errorf("same-workspace update filed a duplicate: %d -> %d", itemsBefore, after)
+	}
+
+	// 6. Backlog disabled: create is rejected; update ignores the field and
+	// keeps the existing link.
+	st, b = admin.Put(t, "/api/itsm/config", map[string]any{"backlog_assignment_enabled": false})
+	wantStatus(t, "PUT", "/api/itsm/config", st, b, http.StatusOK)
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":                "E2E ITSM disabled backlog ticket",
+		"ticket_type_id":       typeID,
+		"backlog_workspace_id": wsID,
+	})
+	wantStatus(t, "POST", "/api/itsm/tickets", st, b, http.StatusBadRequest)
+
+	backlogPath := fmt.Sprintf("/api/itsm/tickets/%d", backlogTicket.ID)
+	st, b = admin.Put(t, backlogPath, map[string]any{"backlog_workspace_id": 0})
+	wantStatus(t, "PUT", backlogPath, st, b, http.StatusOK)
+	assertJSONField(t, b, "backlog_workspace_id", wsID)
+	assertJSONField(t, b, "backlog_item_id", *backlogTicket.BacklogItemID)
 }

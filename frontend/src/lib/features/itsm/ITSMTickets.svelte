@@ -226,7 +226,29 @@
                   {priorityLabel(ticket.priority)}
                 </Badge>
               </td>
-              <td class="px-3 py-2">{ticket.assignee_name || t('itsm.unassigned')}</td>
+              <td class="px-3 py-2">
+                {ticket.assignee_name || t('itsm.unassigned')}
+                {#if ticket.assignee_group_name}
+                  <span
+                    class="block text-xs"
+                    style="color: var(--ds-text-subtle,#6b778c);"
+                    data-testid="itsm-ticket-group"
+                  >
+                    {t('itsm.badgeGroup')}: {ticket.assignee_group_name}
+                  </span>
+                {/if}
+                {#if ticket.backlog_item_id}
+                  <span
+                    class="block text-xs"
+                    style="color: var(--ds-text-subtle,#6b778c);"
+                    data-testid="itsm-ticket-backlog"
+                  >
+                    {[ticket.backlog_workspace_name, ticket.backlog_item_reference]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                {/if}
+              </td>
               <td class="px-3 py-2">{ticket.requester_name || '—'}</td>
               <td class="whitespace-nowrap px-3 py-2 text-xs text-[var(--ds-text-subtle,#6b778c)]">
                 {new Date(ticket.created_at).toLocaleDateString()}

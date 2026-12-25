@@ -1692,8 +1692,9 @@ func (s *Server) initialize() error {
 	smsHandler.SetPermissionService(permService) // admin diagnostics in LLM error responses
 	smsHandler.SetLLMManager(llmManager)         // AI assist (WI-6.5), off until an LLM connection resolves for "sms_assist"
 	itsmHandler := handlers.NewITSMHandler(s.db)
-	itsmHandler.SetLLMManager(llmManager) // AI triage, off until an LLM connection resolves for "itsm_triage"
+	itsmHandler.SetLLMManager(llmManager)         // AI triage, off until an LLM connection resolves for "itsm_triage"
 	itsmHandler.SetAssetService(assetApplication) // CMDB CI picker on the ticket form (asset-set visibility enforced in-handler)
+	itsmHandler.SetPermissionService(permService) // backlog workspace picker visibility (per-caller workspace filtering)
 	s.itsmHandler = itsmHandler
 	// Background triage of pending public tickets (20s tick); passes skip
 	// while the module toggle is off or no LLM client resolves.

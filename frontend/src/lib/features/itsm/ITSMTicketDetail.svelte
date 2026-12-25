@@ -122,8 +122,25 @@
         </div>
         <div>
           <dt class="text-xs" style="color: var(--ds-text-subtle);">{t('itsm.filterAssignee')}</dt>
-          <dd style="color: var(--ds-text);">{ticket.assignee_name || t('itsm.unassigned')}</dd>
+          <dd style="color: var(--ds-text);" data-testid="itsm-detail-assignee">
+            {ticket.assignee_name || t('itsm.unassigned')}
+            {#if ticket.assignee_group_name}
+              <span class="block text-xs" style="color: var(--ds-text-subtle);">
+                {t('itsm.badgeGroup')}: {ticket.assignee_group_name}
+              </span>
+            {/if}
+          </dd>
         </div>
+        {#if ticket.backlog_item_id}
+          <div data-testid="itsm-detail-backlog">
+            <dt class="text-xs" style="color: var(--ds-text-subtle);">{t('itsm.fieldBacklogTask')}</dt>
+            <dd style="color: var(--ds-text);">
+              {[ticket.backlog_workspace_name, ticket.backlog_item_reference]
+                .filter(Boolean)
+                .join(' · ') || '—'}
+            </dd>
+          </div>
+        {/if}
         <div>
           <dt class="text-xs" style="color: var(--ds-text-subtle);">{t('itsm.fieldAsset')}</dt>
           <dd style="color: var(--ds-text);">

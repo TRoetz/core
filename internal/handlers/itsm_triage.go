@@ -46,6 +46,7 @@ const (
 	itsmSettingAITriagePrompt  = "itsm.ai_triage_prompt"
 	itsmSettingStepflowURL     = "itsm.stepflow_url"
 	itsmSettingStepflowToken   = "itsm.stepflow_token"
+	itsmSettingBacklogEnabled  = "itsm.backlog_assignment_enabled"
 )
 
 // itsmTicketReference renders the human-facing ticket reference. Same format
@@ -113,16 +114,16 @@ func (h *ITSMHandler) itsmSetSetting(ctx context.Context, key, valueType, value 
 	return err
 }
 
-// itsmLoadConfig reads all five module settings in one query. The StepFlow
+// itsmLoadConfig reads all six module settings in one query. The StepFlow
 // token is only reported as a presence flag — the value never leaves this
 // package except through the webhook POST itself.
 func (h *ITSMHandler) itsmLoadConfig(ctx context.Context) (models.ITSMConfig, error) {
 	var cfg models.ITSMConfig
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT key, value FROM system_settings
-		WHERE key IN (?, ?, ?, ?, ?)`,
+		WHERE key IN (?, ?, ?, ?, ?, ?)`,
 		itsmSettingPublicEnabled, itsmSettingAITriageEnabled, itsmSettingAITriagePrompt,
-		itsmSettingStepflowURL, itsmSettingStepflowToken)
+		itsmSettingStepflowURL, itsmSettingStepflowToken, itsmSettingBacklogEnabled)
 	if err != nil {
 		return cfg, err
 	}
@@ -148,6 +149,8 @@ func (h *ITSMHandler) itsmLoadConfig(ctx context.Context) (models.ITSMConfig, er
 			cfg.StepflowURL = v
 		case itsmSettingStepflowToken:
 			cfg.StepflowTokenSet = v != ""
+		case itsmSettingBacklogEnabled:
+			cfg.BacklogAssignmentEnabled = v == "true"
 		}
 	}
 	return cfg, rows.Err()
@@ -173,7 +176,7 @@ func (h *ITSMHandler) GetConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 // UpdateConfig applies a partial configuration update (itsm.manage at route
-// level, audited). Only the five whitelisted module keys are writable.
+// level, audited). Only the six whitelisted module keys are writable.
 // stepflow_token: absent or empty keeps the stored secret; a non-empty token
 // overwrites it; stepflow_token_clear wipes it. The audit entry records which
 // keys changed — never the token value.
@@ -204,6 +207,13 @@ func (h *ITSMHandler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		details["ai_triage_enabled"] = *in.AITriageEnabled
+	}
+	if in.BacklogAssignmentEnabled != nil {
+		if err := h.itsmSetSetting(ctx, itsmSettingBacklogEnabled, "boolean", itsmBoolSetting(*in.BacklogAssignmentEnabled)); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["backlog_assignment_enabled"] = *in.BacklogAssignmentEnabled
 	}
 	if in.AITriagePrompt != nil {
 		if err := h.itsmSetSetting(ctx, itsmSettingAITriagePrompt, "string", *in.AITriagePrompt); err != nil {

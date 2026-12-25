@@ -37,6 +37,9 @@ CREATE TABLE IF NOT EXISTS itsm_tickets (
 	requester_email TEXT NOT NULL DEFAULT '',
 	assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
 	asset_id INTEGER REFERENCES assets(id) ON DELETE SET NULL,  -- CMDB configuration item this ticket is about
+	assignee_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL,  -- group owning the ticket (assignee may be a member)
+	backlog_workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL,  -- workspace the backlog task is filed in
+	backlog_item_id INTEGER,  -- filed backlog item (no FK: items may outlive references)
 	created_by INTEGER REFERENCES users(id) ON DELETE RESTRICT,  -- NULL for public-intake tickets
 	source TEXT NOT NULL DEFAULT 'internal' CHECK (source IN ('internal', 'public')),
 	triage_state TEXT NOT NULL DEFAULT 'none' CHECK (triage_state IN ('none', 'pending', 'triaged', 'failed')),
@@ -52,6 +55,8 @@ CREATE INDEX IF NOT EXISTS idx_itsm_tickets_type ON itsm_tickets(ticket_type_id)
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee ON itsm_tickets(assignee_id);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_triage_state ON itsm_tickets(triage_state);
 CREATE INDEX IF NOT EXISTS idx_itsm_tickets_asset ON itsm_tickets(asset_id);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee_group ON itsm_tickets(assignee_group_id);
+CREATE INDEX IF NOT EXISTS idx_itsm_tickets_backlog_workspace ON itsm_tickets(backlog_workspace_id);
 
 -- ---------------------------------------------------------------------------
 -- 3. COMMENTS (text only; no attachments in this iteration)
@@ -106,7 +111,8 @@ INSERT OR IGNORE INTO system_settings(key, value, value_type, description, categ
 	('itsm.ai_triage_enabled', 'false', 'boolean', 'Run AI triage on public tickets (manual run and background poller)', 'itsm'),
 	('itsm.ai_triage_prompt', '', 'string', 'Custom system prompt for the ITSM triage agent (empty = built-in default)', 'itsm'),
 	('itsm.stepflow_url', '', 'string', 'StepFlowBuilder webhook URL that receives itsm.ticket.triaged events', 'itsm'),
-	('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm');
+	('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm'),
+	('itsm.backlog_assignment_enabled', 'false', 'boolean', 'Allow ITSM tickets to file backlog tasks in a workspace', 'itsm');
 
 -- Built-in helpdesk group + module grants. groups.name is NOT unique, so the
 -- group row uses the p3m.sql-proven INSERT ... SELECT ... WHERE NOT EXISTS

@@ -25,6 +25,10 @@ export const itsm = {
   // Assignee picker source for the ticket form.
   userOptions: () => fetchAPI('/itsm/user-options'),
 
+  // Assignee picker sources for the ticket form: groups with their members
+  // and the optional backlog assignment targets (workspaces + item types).
+  assignOptions: () => fetchAPI('/itsm/assign-options'),
+
   // CMDB CI picker source for the ticket form (keyword search over the
   // assets the caller may view).
   assetSearch: (q, ticketTypeId = 0) =>

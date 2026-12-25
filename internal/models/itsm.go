@@ -73,6 +73,12 @@ type ITSMTicket struct {
 	AssetID              *int                `json:"asset_id,omitempty"`
 	AssetTitle           string              `json:"asset_title,omitempty" db:"-"`
 	AssetTag             string              `json:"asset_tag,omitempty" db:"-"`
+	AssigneeGroupID      *int                `json:"assignee_group_id,omitempty"`
+	AssigneeGroupName    string              `json:"assignee_group_name,omitempty" db:"-"`
+	BacklogWorkspaceID   *int                `json:"backlog_workspace_id,omitempty"`
+	BacklogWorkspaceName string              `json:"backlog_workspace_name,omitempty" db:"-"`
+	BacklogItemID        *int                `json:"backlog_item_id,omitempty"`
+	BacklogItemReference string              `json:"backlog_item_reference,omitempty" db:"-"`
 	CreatedBy            *int                `json:"created_by"`
 	CreatedByName        string              `json:"created_by_name" db:"-"`
 	Source               string              `json:"source"`                 // internal | public
@@ -131,6 +137,50 @@ type ITSMUserOption struct {
 	Email     string `json:"email"`
 }
 
+// ITSMGroupMemberOption is one active member of an assignee group.
+type ITSMGroupMemberOption struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// ITSMGroupOption is one group offered by the assignee-group picker, with
+// its active members (GET /api/itsm/assign-options).
+type ITSMGroupOption struct {
+	ID      int                     `json:"id"`
+	Name    string                  `json:"name"`
+	Members []ITSMGroupMemberOption `json:"members"`
+}
+
+// ITSMBacklogWorkspaceOption is one workspace the caller may view, offered
+// as a backlog-task target.
+type ITSMBacklogWorkspaceOption struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	Key  string `json:"key"`
+}
+
+// ITSMItemTypeOption is one global item type offered for the filed backlog
+// task.
+type ITSMItemTypeOption struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// ITSMBacklogOptions is the backlog-task half of the assign-options payload:
+// the module toggle plus the workspace / item-type pickers.
+type ITSMBacklogOptions struct {
+	Enabled    bool                         `json:"enabled"`
+	Workspaces []ITSMBacklogWorkspaceOption `json:"workspaces"`
+	ItemTypes  []ITSMItemTypeOption         `json:"item_types"`
+}
+
+// ITSMAssignOptions is the GET /api/itsm/assign-options payload: the
+// assignee-group picker and the (gated) backlog-task pickers.
+type ITSMAssignOptions struct {
+	Groups  []ITSMGroupOption  `json:"groups"`
+	Backlog ITSMBacklogOptions `json:"backlog"`
+}
+
 // ITSMConfig is the module configuration surface served by
 // GET/PUT /api/itsm/config. The StepFlow webhook token is never serialized:
 // only StepflowTokenSet reports whether one is stored.
@@ -140,6 +190,10 @@ type ITSMConfig struct {
 	AITriagePrompt   string `json:"ai_triage_prompt"`
 	StepflowURL      string `json:"stepflow_url"`
 	StepflowTokenSet bool   `json:"stepflow_token_set"`
+	// BacklogAssignmentEnabled gates the optional backlog-task assignment:
+	// when false the ticket form cannot file backlog tasks (system_settings
+	// key itsm.backlog_assignment_enabled, default false).
+	BacklogAssignmentEnabled bool `json:"backlog_assignment_enabled"`
 }
 
 // ITSMConfigUpdate is the partial PUT body for /api/itsm/config. Nil fields
@@ -147,12 +201,13 @@ type ITSMConfig struct {
 // convention: an empty (or absent) token keeps the stored one; only a
 // non-empty token overwrites it, and StepflowTokenClear wipes it.
 type ITSMConfigUpdate struct {
-	PublicEnabled      *bool   `json:"public_enabled"`
-	AITriageEnabled    *bool   `json:"ai_triage_enabled"`
-	AITriagePrompt     *string `json:"ai_triage_prompt"`
-	StepflowURL        *string `json:"stepflow_url"`
-	StepflowToken      *string `json:"stepflow_token"`
-	StepflowTokenClear bool    `json:"stepflow_token_clear"`
+	PublicEnabled            *bool   `json:"public_enabled"`
+	AITriageEnabled          *bool   `json:"ai_triage_enabled"`
+	AITriagePrompt           *string `json:"ai_triage_prompt"`
+	StepflowURL              *string `json:"stepflow_url"`
+	StepflowToken            *string `json:"stepflow_token"`
+	StepflowTokenClear       bool    `json:"stepflow_token_clear"`
+	BacklogAssignmentEnabled *bool   `json:"backlog_assignment_enabled"`
 }
 
 // ITSMPublicTicketType is the ticket-type entry exposed on the unauthenticated

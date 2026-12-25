@@ -16,6 +16,7 @@
 
   let publicEnabled = $state(false);
   let aiTriageEnabled = $state(false);
+  let backlogAssignmentEnabled = $state(false);
   let aiTriagePrompt = $state('');
   let stepflowUrl = $state('');
   let tokenSet = $state(false);
@@ -29,6 +30,7 @@
       const config = await itsmApi.getConfig();
       publicEnabled = Boolean(config?.public_enabled);
       aiTriageEnabled = Boolean(config?.ai_triage_enabled);
+      backlogAssignmentEnabled = Boolean(config?.backlog_assignment_enabled);
       aiTriagePrompt = config?.ai_triage_prompt ?? '';
       stepflowUrl = config?.stepflow_url ?? '';
       tokenSet = Boolean(config?.stepflow_token_set);
@@ -49,6 +51,7 @@
       const data = {
         public_enabled: publicEnabled,
         ai_triage_enabled: aiTriageEnabled,
+        backlog_assignment_enabled: backlogAssignmentEnabled,
         ai_triage_prompt: aiTriagePrompt,
         stepflow_url: stepflowUrl.trim(),
       };
@@ -80,6 +83,19 @@
         <Toggle bind:checked={publicEnabled} label={t('itsm.configPublicEnabled')} />
         <p class="mt-1 text-xs text-[var(--ds-text-subtle,#6b778c)]">
           {t('itsm.configPublicEnabledHint')}
+        </p>
+      </section>
+
+      <section
+        class="rounded-md border border-[var(--ds-border,#e5e7eb)] p-4"
+        data-testid="itsm-config-backlog"
+      >
+        <Toggle
+          bind:checked={backlogAssignmentEnabled}
+          label={t('itsm.configBacklogAssignment')}
+        />
+        <p class="mt-1 text-xs text-[var(--ds-text-subtle,#6b778c)]">
+          {t('itsm.configBacklogAssignmentHint')}
         </p>
       </section>
 

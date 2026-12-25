@@ -27,6 +27,7 @@ type ITSMHandler struct {
 	db           database.Database
 	llmManager   llmFeatureResolver                // AI triage; nil until SetLLMManager wiring (server.go)
 	assetService *services.AssetApplicationService // CMDB CI picker; nil until SetAssetService wiring (server.go)
+	permService  *services.PermissionService       // backlog workspace picker visibility; nil until SetPermissionService wiring (server.go)
 	triagePoller *itsmTriagePoller                 // background pending-public-ticket triage (itsm_triage.go)
 }
 
@@ -77,6 +78,9 @@ func itsmValidPriority(s string) bool {
 // display names (type name, assignee name, creator name).
 const itsmTicketColumns = `t.id, t.title, t.description, t.ticket_type_id, tt.name, t.status, t.priority,
 	t.requester_name, t.requester_email, t.assignee_id, COALESCE(a.first_name || ' ' || a.last_name, ''),
+	t.assignee_group_id, COALESCE(ag.name, ''),
+	t.backlog_workspace_id, COALESCE(bw.name, ''),
+	t.backlog_item_id, COALESCE(biw.key || '-' || CAST(bi.workspace_item_number AS TEXT), ''),
 	t.created_by, COALESCE(c.first_name || ' ' || c.last_name, ''),
 	t.source, t.triage_state, t.triage_summary, t.triage_at, t.triage_stepflow_status, t.triage_error,
 	t.asset_id, COALESCE(ast.title, ''), COALESCE(ast.asset_tag, ''),
@@ -86,14 +90,22 @@ const itsmTicketJoins = `FROM itsm_tickets t
 	JOIN itsm_ticket_types tt ON tt.id = t.ticket_type_id
 	LEFT JOIN users a ON a.id = t.assignee_id
 	LEFT JOIN users c ON c.id = t.created_by
-	LEFT JOIN assets ast ON ast.id = t.asset_id`
+	LEFT JOIN assets ast ON ast.id = t.asset_id
+	LEFT JOIN groups ag ON ag.id = t.assignee_group_id
+	LEFT JOIN workspaces bw ON bw.id = t.backlog_workspace_id
+	LEFT JOIN items bi ON bi.id = t.backlog_item_id
+	LEFT JOIN workspaces biw ON biw.id = bi.workspace_id`
 
 func scanITSMTicket(row interface{ Scan(...any) error }) (*models.ITSMTicket, error) {
 	var t models.ITSMTicket
+	var assigneeGroupID, backlogWorkspaceID, backlogItemID sql.NullInt64
 	var createdBy sql.NullInt64
 	var triageAt sql.NullTime
 	err := row.Scan(&t.ID, &t.Title, &t.Description, &t.TicketTypeID, &t.TicketTypeName, &t.Status, &t.Priority,
 		&t.RequesterName, &t.RequesterEmail, &t.AssigneeID, &t.AssigneeName,
+		&assigneeGroupID, &t.AssigneeGroupName,
+		&backlogWorkspaceID, &t.BacklogWorkspaceName,
+		&backlogItemID, &t.BacklogItemReference,
 		&createdBy, &t.CreatedByName,
 		&t.Source, &t.TriageState, &t.TriageSummary, &triageAt, &t.TriageStepflowStatus, &t.TriageError,
 		&t.AssetID, &t.AssetTitle, &t.AssetTag,
@@ -108,6 +120,18 @@ func scanITSMTicket(row interface{ Scan(...any) error }) (*models.ITSMTicket, er
 	if triageAt.Valid {
 		at := triageAt.Time
 		t.TriageAt = &at
+	}
+	if assigneeGroupID.Valid {
+		id := int(assigneeGroupID.Int64)
+		t.AssigneeGroupID = &id
+	}
+	if backlogWorkspaceID.Valid {
+		id := int(backlogWorkspaceID.Int64)
+		t.BacklogWorkspaceID = &id
+	}
+	if backlogItemID.Valid {
+		id := int(backlogItemID.Int64)
+		t.BacklogItemID = &id
 	}
 	return &t, nil
 }
@@ -715,14 +739,17 @@ func (h *ITSMHandler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 
 	var in struct {
-		Title          string `json:"title"`
-		Description    string `json:"description"`
-		TicketTypeID   int    `json:"ticket_type_id"`
-		Priority       string `json:"priority"`
-		RequesterName  string `json:"requester_name"`
-		RequesterEmail string `json:"requester_email"`
-		AssigneeID     *int   `json:"assignee_id,omitempty"`
-		AssetID        *int   `json:"asset_id,omitempty"`
+		Title              string `json:"title"`
+		Description        string `json:"description"`
+		TicketTypeID       int    `json:"ticket_type_id"`
+		Priority           string `json:"priority"`
+		RequesterName      string `json:"requester_name"`
+		RequesterEmail     string `json:"requester_email"`
+		AssigneeID         *int   `json:"assignee_id,omitempty"`
+		AssetID            *int   `json:"asset_id,omitempty"`
+		AssigneeGroupID    *int   `json:"assignee_group_id,omitempty"`
+		BacklogWorkspaceID *int   `json:"backlog_workspace_id,omitempty"`
+		BacklogItemTypeID  *int   `json:"backlog_item_type_id,omitempty"`
 	}
 	if err := newJSONDecoder(w, r).Decode(&in); err != nil {
 		respondBadRequest(w, r, "Invalid request body")
@@ -791,11 +818,72 @@ func (h *ITSMHandler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		assetID = *in.AssetID
 	}
 
+	// The owning group is optional; a positive id must reference an existing
+	// group. nil / 0 leave the ticket without an owning group.
+	var assigneeGroupID any
+	if in.AssigneeGroupID != nil && *in.AssigneeGroupID > 0 {
+		exists, err := h.itsmGroupExists(ctx, *in.AssigneeGroupID)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		if !exists {
+			respondBadRequest(w, r, "assignee_group_id does not reference an existing group")
+			return
+		}
+		assigneeGroupID = *in.AssigneeGroupID
+	}
+
+	// Backlog task filing (phase 5): gated by itsm.backlog_assignment_enabled;
+	// the workspace must exist and (when given) the item type must be fileable
+	// there.
+	var backlogWSArg any
+	if in.BacklogWorkspaceID != nil && *in.BacklogWorkspaceID > 0 {
+		enabled, err := h.itsmBacklogEnabled(ctx)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		if !enabled {
+			respondBadRequest(w, r, "backlog assignment is disabled")
+			return
+		}
+		var exists bool
+		if err := h.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?)`, *in.BacklogWorkspaceID).Scan(&exists); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		if !exists {
+			respondBadRequest(w, r, "backlog_workspace_id does not reference an existing workspace")
+			return
+		}
+		if in.BacklogItemTypeID != nil && *in.BacklogItemTypeID > 0 {
+			if err := h.itsmBacklogItemTypeAllowed(ctx, *in.BacklogWorkspaceID, *in.BacklogItemTypeID); err != nil {
+				respondBadRequest(w, r, err.Error())
+				return
+			}
+		}
+		backlogWSArg = *in.BacklogWorkspaceID
+	}
+
+	// File the backlog task first (phase 5): validation failures then never
+	// leave a ticket row without its link, and the returned id goes straight
+	// into the INSERT.
+	var backlogItemArg any
+	if backlogWSArg != nil {
+		itemID, err := h.createITSMBacklogItem(ctx, user.ID, *in.BacklogWorkspaceID, in.Title, in.Description, in.Priority, in.BacklogItemTypeID)
+		if err != nil {
+			h.respondITSMItemCreationError(w, r, err)
+			return
+		}
+		backlogItemArg = itemID
+	}
+
 	res, err := h.db.ExecContext(ctx, `
-		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority, requester_name, requester_email, assignee_id, created_by, asset_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority, requester_name, requester_email, assignee_id, created_by, asset_id, assignee_group_id, backlog_workspace_id, backlog_item_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		in.Title, in.Description, in.TicketTypeID, models.ITSMTicketStatusOpen, in.Priority,
-		strings.TrimSpace(in.RequesterName), strings.TrimSpace(in.RequesterEmail), assigneeID, user.ID, assetID)
+		strings.TrimSpace(in.RequesterName), strings.TrimSpace(in.RequesterEmail), assigneeID, user.ID, assetID, assigneeGroupID, backlogWSArg, backlogItemArg)
 	if err != nil {
 		respondInternalError(w, r, err)
 		return
@@ -876,15 +964,18 @@ func (h *ITSMHandler) UpdateTicket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var in struct {
-		Title          *string `json:"title,omitempty"`
-		Description    *string `json:"description,omitempty"`
-		Status         *string `json:"status,omitempty"`
-		Priority       *string `json:"priority,omitempty"`
-		TicketTypeID   *int    `json:"ticket_type_id,omitempty"`
-		RequesterName  *string `json:"requester_name,omitempty"`
-		RequesterEmail *string `json:"requester_email,omitempty"`
-		AssigneeID     *int    `json:"assignee_id,omitempty"`
-		AssetID        *int    `json:"asset_id,omitempty"`
+		Title              *string `json:"title,omitempty"`
+		Description        *string `json:"description,omitempty"`
+		Status             *string `json:"status,omitempty"`
+		Priority           *string `json:"priority,omitempty"`
+		TicketTypeID       *int    `json:"ticket_type_id,omitempty"`
+		RequesterName      *string `json:"requester_name,omitempty"`
+		RequesterEmail     *string `json:"requester_email,omitempty"`
+		AssigneeID         *int    `json:"assignee_id,omitempty"`
+		AssetID            *int    `json:"asset_id,omitempty"`
+		AssigneeGroupID    *int    `json:"assignee_group_id,omitempty"`
+		BacklogWorkspaceID *int    `json:"backlog_workspace_id,omitempty"`
+		BacklogItemTypeID  *int    `json:"backlog_item_type_id,omitempty"`
 	}
 	if err := newJSONDecoder(w, r).Decode(&in); err != nil {
 		respondBadRequest(w, r, "Invalid request body")
@@ -986,14 +1077,99 @@ func (h *ITSMHandler) UpdateTicket(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Tri-state assignee-group merge: absent = keep, 0 = clear, >0 = set.
+	newAssigneeGroup := existing.AssigneeGroupID
+	if in.AssigneeGroupID != nil {
+		switch {
+		case *in.AssigneeGroupID == 0:
+			newAssigneeGroup = nil // explicit clear
+		case *in.AssigneeGroupID > 0:
+			exists, err := h.itsmGroupExists(ctx, *in.AssigneeGroupID)
+			if err != nil {
+				respondInternalError(w, r, err)
+				return
+			}
+			if !exists {
+				respondBadRequest(w, r, "assignee_group_id does not reference an existing group")
+				return
+			}
+			newAssigneeGroup = in.AssigneeGroupID
+		default:
+			respondBadRequest(w, r, "assignee_group_id must be a positive integer")
+			return
+		}
+	}
+
+	// Backlog task merge (phase 5). When itsm.backlog_assignment_enabled is
+	// off the field is ignored entirely — existing links are kept. 0 clears
+	// the link; a newly set or changed workspace files a fresh task (the
+	// same workspace never duplicates).
+	newBacklogWorkspace := existing.BacklogWorkspaceID
+	newBacklogItem := existing.BacklogItemID
+	fileBacklogTask := false
+	if in.BacklogWorkspaceID != nil {
+		enabled, err := h.itsmBacklogEnabled(ctx)
+		if err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		if enabled {
+			switch {
+			case *in.BacklogWorkspaceID == 0:
+				newBacklogWorkspace, newBacklogItem = nil, nil // explicit clear
+			case *in.BacklogWorkspaceID > 0:
+				var exists bool
+				if err := h.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM workspaces WHERE id = ?)`, *in.BacklogWorkspaceID).Scan(&exists); err != nil {
+					respondInternalError(w, r, err)
+					return
+				}
+				if !exists {
+					respondBadRequest(w, r, "backlog_workspace_id does not reference an existing workspace")
+					return
+				}
+				if existing.BacklogWorkspaceID == nil || *existing.BacklogWorkspaceID != *in.BacklogWorkspaceID {
+					if in.BacklogItemTypeID != nil && *in.BacklogItemTypeID > 0 {
+						if err := h.itsmBacklogItemTypeAllowed(ctx, *in.BacklogWorkspaceID, *in.BacklogItemTypeID); err != nil {
+							respondBadRequest(w, r, err.Error())
+							return
+						}
+					}
+					newBacklogWorkspace = in.BacklogWorkspaceID
+					fileBacklogTask = true
+				}
+				// Same workspace: keep the existing link (never duplicate).
+			default:
+				respondBadRequest(w, r, "backlog_workspace_id must be a positive integer")
+				return
+			}
+		}
+	}
+
+	// File the backlog task before the row update so a validation failure
+	// never leaves a half-linked ticket.
+	if fileBacklogTask {
+		desc := existing.Description
+		if in.Description != nil {
+			desc = *in.Description
+		}
+		itemID, err := h.createITSMBacklogItem(ctx, user.ID, *newBacklogWorkspace, title, desc, priority, in.BacklogItemTypeID)
+		if err != nil {
+			h.respondITSMItemCreationError(w, r, err)
+			return
+		}
+		filed := int(itemID)
+		newBacklogItem = &filed
+	}
+
 	_, err = h.db.ExecContext(ctx, `
 		UPDATE itsm_tickets SET
 			title = ?, description = ?, ticket_type_id = ?, status = ?, priority = ?,
-			requester_name = ?, requester_email = ?, assignee_id = ?, asset_id = ?, updated_at = CURRENT_TIMESTAMP
+			requester_name = ?, requester_email = ?, assignee_id = ?, asset_id = ?,
+			assignee_group_id = ?, backlog_workspace_id = ?, backlog_item_id = ?, updated_at = CURRENT_TIMESTAMP
 		WHERE id = ?`,
 		title, orKeep(in.Description, existing.Description), ticketTypeID, status, priority,
 		orKeep(in.RequesterName, existing.RequesterName), orKeep(in.RequesterEmail, existing.RequesterEmail),
-		nullInt(newAssignee), nullInt(newAsset), id)
+		nullInt(newAssignee), nullInt(newAsset), nullInt(newAssigneeGroup), nullInt(newBacklogWorkspace), nullInt(newBacklogItem), id)
 	if err != nil {
 		respondInternalError(w, r, err)
 		return

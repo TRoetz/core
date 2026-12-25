@@ -5366,6 +5366,36 @@ var Catalog = []Migration{
 		SQLite:        itsmChangesSchema + itsmChangeWorkflowSeedSQL(),
 		Postgres:      itsmChangesSchemaPostgres + itsmChangeWorkflowSeedSQL(),
 	},
+	{
+		// Phase 5: group-aware assignee + optional backlog-task assignment.
+		// Three nullable columns on itsm_tickets: the owning group, the
+		// workspace a backlog task is filed in, and the filed item itself
+		// (no FK — items may outlive references). The module setting
+		// itsm.backlog_assignment_enabled gates backlog task creation.
+		// Fresh installs get the columns and setting from the schema files,
+		// so the column check skips them.
+		Version:       "20261225_itsm_assignee_groups",
+		Name:          "ITSM: assignee group and backlog task columns",
+		CheckSQLite:   sqliteColumnCheck("itsm_tickets", "assignee_group_id"),
+		CheckPostgres: pgColumnCheck("itsm_tickets", "assignee_group_id"),
+		SQLite: `
+			ALTER TABLE itsm_tickets ADD COLUMN assignee_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL;
+			ALTER TABLE itsm_tickets ADD COLUMN backlog_workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL;
+			ALTER TABLE itsm_tickets ADD COLUMN backlog_item_id INTEGER;
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee_group ON itsm_tickets(assignee_group_id);
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_backlog_workspace ON itsm_tickets(backlog_workspace_id);
+			INSERT OR IGNORE INTO system_settings(key, value, value_type, description, category) VALUES
+				('itsm.backlog_assignment_enabled', 'false', 'boolean', 'Allow ITSM tickets to file backlog tasks in a workspace', 'itsm');`,
+		Postgres: `
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS assignee_group_id INTEGER REFERENCES groups(id) ON DELETE SET NULL;
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS backlog_workspace_id INTEGER REFERENCES workspaces(id) ON DELETE SET NULL;
+			ALTER TABLE itsm_tickets ADD COLUMN IF NOT EXISTS backlog_item_id INTEGER;
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_assignee_group ON itsm_tickets(assignee_group_id);
+			CREATE INDEX IF NOT EXISTS idx_itsm_tickets_backlog_workspace ON itsm_tickets(backlog_workspace_id);
+			INSERT INTO system_settings(key, value, value_type, description, category) VALUES
+				('itsm.backlog_assignment_enabled', 'false', 'boolean', 'Allow ITSM tickets to file backlog tasks in a workspace', 'itsm')
+			ON CONFLICT (key) DO NOTHING;`,
+	},
 }
 
 // checkITSMPublicIntakeSQLite reports whether the ITSM phase-2 effect is

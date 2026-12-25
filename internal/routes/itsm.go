@@ -42,6 +42,10 @@ func RegisterITSMDoutes(deps *Deps) {
 	// Assignee picker source (itsm.view holders must not need users:read).
 	api.HandleH("GET /itsm/user-options", auth(itsmView(http.HandlerFunc(deps.ITSM.ListUserOptions))))
 
+	// Assignee-group + backlog-task pickers for the ticket form (itsm.view;
+	// the workspace list is filtered per-caller by workspace visibility).
+	api.HandleH("GET /itsm/assign-options", auth(itsmView(http.HandlerFunc(deps.ITSM.GetAssignOptions))))
+
 	// CMDB CI picker source for the ticket form (itsm.view; the result set is
 	// filtered per-caller by asset-set visibility).
 	api.HandleH("GET /itsm/asset-search", auth(itsmView(http.HandlerFunc(deps.ITSM.SearchAssets))))

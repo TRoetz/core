@@ -1652,6 +1652,11 @@ export default {
     fieldPriority: 'Priority',
     fieldStatus: 'Status',
     fieldAssignee: 'Assignee',
+    fieldAssigneeGroup: 'Assignee group',
+    fieldBacklogWorkspace: 'Backlog workspace',
+    fieldBacklogItemType: 'Item type',
+    badgeGroup: 'Group',
+    fieldBacklogTask: 'Backlog task',
     fieldAsset: 'Configuration item',
     fieldAssetTypes: 'Asset types',
     fieldAssetCategories: 'Asset categories',
@@ -1749,6 +1754,9 @@ export default {
 
     configPublicEnabled: 'Public intake page',
     configPublicEnabledHint: 'Allow anyone with the link to submit tickets without signing in.',
+    configBacklogAssignment: 'Enable backlog assignment',
+    configBacklogAssignmentHint:
+      'Let agents attach a ticket to a backlog workspace and item type for follow-up work.',
     configAiTriage: 'AI triage',
     configAiTriageHint: 'Automatically classify, prioritize, and summarize new public tickets.',
     configPrompt: 'Triage prompt',

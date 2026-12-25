@@ -970,6 +970,11 @@ export default {
     fieldPriority: 'Приоритет',
     fieldStatus: 'Статус',
     fieldAssignee: 'Исполнитель',
+    fieldAssigneeGroup: 'Группа',
+    fieldBacklogWorkspace: 'Рабочее пространство бэклога',
+    fieldBacklogItemType: 'Тип элемента',
+    badgeGroup: 'Группа',
+    fieldBacklogTask: 'Задача бэклога',
     fieldAsset: 'Элемент конфигурации',
     fieldAssetTypes: 'Типы активов',
     fieldAssetCategories: 'Категории активов',
@@ -1067,6 +1072,9 @@ export default {
 
     configPublicEnabled: 'Публичная страница приёма заявок',
     configPublicEnabledHint: 'Разрешить всем, у кого есть ссылка, отправлять заявки без входа в систему.',
+    configBacklogAssignment: 'Включить назначение из бэклога',
+    configBacklogAssignmentHint:
+      'Позволяет привязать заявку к рабочему пространству бэклога и типу элемента для последующей работы.',
     configAiTriage: 'ИИ-триаж',
     configAiTriageHint: 'Автоматически классифицировать, приоритизировать и комментировать новые публичные заявки.',
     configPrompt: 'Промпт триажа',

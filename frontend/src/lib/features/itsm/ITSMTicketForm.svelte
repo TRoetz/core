@@ -25,6 +25,9 @@
   let formPriority = $state('medium');
   let formStatus = $state('open');
   let formAssignee = $state(0);
+  let formGroupId = $state(0);
+  let formBacklogWorkspaceId = $state(0);
+  let formBacklogItemType = $state(0);
   let formRequesterName = $state('');
   let formRequesterEmail = $state('');
   let assetQuery = $state('');
@@ -39,6 +42,13 @@
 
   /** @type {Array<Record<string, any>>} */
   let userOptions = $state([]);
+  /** @type {Array<Record<string, any>>} */
+  let groupOptions = $state([]);
+  /** @type {Array<Record<string, any>>} */
+  let backlogWorkspaces = $state([]);
+  /** @type {Array<Record<string, any>>} */
+  let backlogItemTypes = $state([]);
+  let backlogAssignmentEnabled = $state(false);
   let usersError = $state('');
   let error = $state('');
   let submitting = $state(false);
@@ -56,12 +66,35 @@
 
   const statusOptions = $derived(STATUSES.map((value) => ({ value, label: statusLabel(value) })));
 
+  // With a group picked the assignee list narrows to that group's members;
+  // without one it falls back to the full user list from /itsm/user-options.
+  const selectedGroup = $derived(
+    groupOptions.find((group) => String(group.id) === String(formGroupId))
+  );
+
   const assigneeOptions = $derived([
     { value: 0, label: t('itsm.unassigned') },
-    ...userOptions.map((user) => ({
-      value: user.id,
-      label: `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() || user.email,
-    })),
+    ...(selectedGroup
+      ? (selectedGroup.members ?? []).map((member) => ({ value: member.id, label: member.name }))
+      : userOptions.map((user) => ({
+          value: user.id,
+          label: `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() || user.email,
+        }))),
+  ]);
+
+  const groupSelectOptions = $derived([
+    { value: 0, label: t('itsm.unassigned') },
+    ...groupOptions.map((group) => ({ value: group.id, label: group.name })),
+  ]);
+
+  const backlogWorkspaceOptions = $derived([
+    { value: 0, label: t('itsm.unassigned') },
+    ...backlogWorkspaces.map((workspace) => ({ value: workspace.id, label: workspace.name })),
+  ]);
+
+  const backlogItemTypeOptions = $derived([
+    { value: 0, label: t('itsm.unassigned') },
+    ...backlogItemTypes.map((itemType) => ({ value: itemType.id, label: itemType.name })),
   ]);
 
   // The selected ticket type's attached CMDB scope, shown under the picker
@@ -82,6 +115,9 @@
     formPriority = ticket?.priority ?? 'medium';
     formStatus = ticket?.status ?? 'open';
     formAssignee = ticket?.assignee_id ?? 0;
+    formGroupId = ticket?.assignee_group_id ?? 0;
+    formBacklogWorkspaceId = ticket?.backlog_workspace_id ?? 0;
+    formBacklogItemType = ticket?.backlog_item_type_id ?? 0;
     formRequesterName = ticket?.requester_name ?? '';
     formRequesterEmail = ticket?.requester_email ?? '';
     assetSelected = ticket?.asset_id
@@ -109,6 +145,16 @@
       userOptions = (await itsmApi.userOptions()) ?? [];
     } catch (e) {
       usersError = e?.message || 'error';
+    }
+    try {
+      const options = await itsmApi.assignOptions();
+      groupOptions = options?.groups ?? [];
+      backlogAssignmentEnabled = Boolean(options?.backlog?.enabled);
+      backlogWorkspaces = options?.backlog?.workspaces ?? [];
+      backlogItemTypes = options?.backlog?.item_types ?? [];
+    } catch {
+      // The group/backlog pickers are optional enhancements; on failure the
+      // form keeps the plain assignee list and hides the backlog fields.
     }
   });
 
@@ -168,6 +214,14 @@
           // Tri-state: absent = no change, 0 = clear, >0 = set. The form
           // preselects the current assignee, so always sending it is safe.
           assignee_id: Number(formAssignee) || 0,
+          assignee_group_id: Number(formGroupId) || null,
+          // Only sent while backlog assignment is enabled; null clears.
+          ...(backlogAssignmentEnabled
+            ? {
+                backlog_workspace_id: Number(formBacklogWorkspaceId) || null,
+                backlog_item_type_id: Number(formBacklogItemType) || null,
+              }
+            : {}),
           asset_id: assetSelected?.id ?? 0,
           requester_name: formRequesterName.trim(),
           requester_email: formRequesterEmail.trim(),
@@ -185,6 +239,17 @@
         };
         if (Number(formAssignee) > 0) {
           data.assignee_id = Number(formAssignee);
+        }
+        if (Number(formGroupId) > 0) {
+          data.assignee_group_id = Number(formGroupId);
+        }
+        if (backlogAssignmentEnabled) {
+          if (Number(formBacklogWorkspaceId) > 0) {
+            data.backlog_workspace_id = Number(formBacklogWorkspaceId);
+          }
+          if (Number(formBacklogWorkspaceId) > 0 && Number(formBacklogItemType) > 0) {
+            data.backlog_item_type_id = Number(formBacklogItemType);
+          }
         }
         if (assetSelected) {
           data.asset_id = assetSelected.id;
@@ -356,19 +421,59 @@
         {/if}
       </div>
 
-      <div>
-        <label class="mb-1 block text-sm font-medium" for="itsm-form-assignee" style="color: var(--ds-text-subtle);">
-          {t('itsm.fieldAssignee')}
-        </label>
-        <Select
-          id="itsm-form-assignee"
-          bind:value={formAssignee}
-          options={assigneeOptions}
-        />
-        {#if usersError}
-          <p class="mt-1 text-xs" style="color: var(--ds-text-warning);">{usersError}</p>
-        {/if}
+      <div class="grid grid-cols-2 gap-4">
+        <div>
+          <label class="mb-1 block text-sm font-medium" for="itsm-form-assignee-group" style="color: var(--ds-text-subtle);">
+            {t('itsm.fieldAssigneeGroup')}
+          </label>
+          <Select
+            id="itsm-form-assignee-group"
+            bind:value={formGroupId}
+            options={groupSelectOptions}
+          />
+        </div>
+        <div>
+          <label class="mb-1 block text-sm font-medium" for="itsm-form-assignee" style="color: var(--ds-text-subtle);">
+            {t('itsm.fieldAssignee')}
+          </label>
+          <Select
+            id="itsm-form-assignee"
+            bind:value={formAssignee}
+            options={assigneeOptions}
+          />
+          {#if usersError}
+            <p class="mt-1 text-xs" style="color: var(--ds-text-warning);">{usersError}</p>
+          {/if}
+        </div>
       </div>
+
+      {#if backlogAssignmentEnabled}
+        <div class="grid grid-cols-2 gap-4" data-testid="itsm-form-backlog">
+          <div>
+            <label class="mb-1 block text-sm font-medium" for="itsm-form-backlog-workspace" style="color: var(--ds-text-subtle);">
+              {t('itsm.fieldBacklogWorkspace')}
+            </label>
+            <Select
+              id="itsm-form-backlog-workspace"
+              bind:value={formBacklogWorkspaceId}
+              options={backlogWorkspaceOptions}
+              onchange={() => (formBacklogItemType = 0)}
+            />
+          </div>
+          {#if Number(formBacklogWorkspaceId) > 0}
+            <div>
+              <label class="mb-1 block text-sm font-medium" for="itsm-form-backlog-item-type" style="color: var(--ds-text-subtle);">
+                {t('itsm.fieldBacklogItemType')}
+              </label>
+              <Select
+                id="itsm-form-backlog-item-type"
+                bind:value={formBacklogItemType}
+                options={backlogItemTypeOptions}
+              />
+            </div>
+          {/if}
+        </div>
+      {/if}
 
       <div class="grid grid-cols-2 gap-4">
         <div>
