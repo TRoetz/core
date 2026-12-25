@@ -985,6 +985,7 @@ export default {
     filterType: 'Typ',
     filterPriority: 'Priorytet',
     filterAssignee: 'Wykonawca',
+    filterMine: 'Moje zgłoszenia',
     assigneeAll: 'Wszystkie',
     assigneeUnassigned: 'Nieprzypisane',
     assigneeMine: 'Moje zgłoszenia',
@@ -1065,6 +1066,7 @@ export default {
 
     noTickets: 'Brak zgłoszeń',
     noTicketsHint: 'Utwórz pierwsze zgłoszenie przyciskiem „Utwórz zgłoszenie”.',
+    noMineTicketsHint: 'Tutaj pojawią się zgłoszenia, które zgłosiłeś lub utworzyłeś.',
     noTypes: 'Brak typów zgłoszeń',
     noTypesHint: 'Utwórz typ zgłoszenia, aby zacząć routerować żądania.',
 
@@ -1124,6 +1126,21 @@ export default {
     configTokenUnset: 'Nie skonfiguowano tokenu.',
     configTokenClear: 'Usuń zapisany token',
     configSaved: 'Konfiguracja zapisana',
+    configNotifyTitle: 'Powiadomienia',
+    configNotifyEmail: 'Powiadomienia e-mail',
+    configNotifyEmailHint: 'Wysyłaj aktualizacje do zgłaszającego zgłoszenie e-mailem (korzysta z konfiguracji SMTP instancji).',
+    configNotifyTeams: 'Microsoft Teams',
+    configNotifyTeamsWebhook: 'URL webhooka Teams',
+    configNotifySlack: 'Slack',
+    configNotifySlackWebhook: 'URL webhooka Slack',
+    configWebhookSet: '•••••••• (skonfigurowano)',
+    configWebhookClear: 'Usuń zapisany URL webhooka',
+    configNotifyTest: 'Wyślij testowe powiadomienie',
+    configNotifyTestSent: 'Wysłano testowe powiadomienie',
+    configNotifyTestFailed: 'Testowe powiadomienie nie powiodło się',
+    notifyResultSent: 'Wysłano',
+    notifyResultEmailNotConfigured: 'Nie skonfigurowano SMTP',
+    notifyResultWebhookNotConfigured: 'Nie skonfigurowano webhooka',
 
     // --- Faza 3: zarządzanie zmianami ---------------------------------------
     changeManagement: 'Zarządzanie zmianami',

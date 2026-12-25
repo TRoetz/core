@@ -1629,6 +1629,7 @@ export default {
     filterType: 'Type',
     filterPriority: 'Priority',
     filterAssignee: 'Assignee',
+    filterMine: 'My tickets',
     assigneeAll: 'All',
     assigneeUnassigned: 'Unassigned',
     assigneeMine: 'My tickets',
@@ -1709,6 +1710,7 @@ export default {
 
     noTickets: 'No tickets yet',
     noTicketsHint: 'Log the first ticket with “Log a Ticket”.',
+    noMineTicketsHint: 'Tickets you requested or created will appear here.',
     noTypes: 'No ticket types yet',
     noTypesHint: 'Create a ticket type to start routing requests.',
 
@@ -1768,6 +1770,21 @@ export default {
     configTokenUnset: 'No token configured.',
     configTokenClear: 'Clear stored token',
     configSaved: 'Configuration saved',
+    configNotifyTitle: 'Notifications',
+    configNotifyEmail: 'Email notifications',
+    configNotifyEmailHint: 'Send updates to the ticket requester by email (uses the instance SMTP settings).',
+    configNotifyTeams: 'Microsoft Teams',
+    configNotifyTeamsWebhook: 'Teams webhook URL',
+    configNotifySlack: 'Slack',
+    configNotifySlackWebhook: 'Slack webhook URL',
+    configWebhookSet: '•••••••• (configured)',
+    configWebhookClear: 'Clear stored webhook URL',
+    configNotifyTest: 'Send test notification',
+    configNotifyTestSent: 'Test notification sent',
+    configNotifyTestFailed: 'Test notification failed',
+    notifyResultSent: 'Sent',
+    notifyResultEmailNotConfigured: 'SMTP not configured',
+    notifyResultWebhookNotConfigured: 'Webhook not configured',
 
     // --- Phase 3: change management ---------------------------------------
     changeManagement: 'Change Management',

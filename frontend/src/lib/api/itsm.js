@@ -16,7 +16,8 @@ export const itsm = {
   // Ticket-type catalogue; the manage UI sees inactive types too.
   ticketTypes: createCrudClient('/itsm/ticket-types'),
 
-  // Tickets: getAll(filters) builds ?status=…&ticket_type_id=…&q=… etc.
+  // Tickets: getAll(filters) builds ?status=…&ticket_type_id=…&q=…&mine=1 etc.;
+  // mine=1 restricts the list to tickets the caller requested or created.
   tickets: createCrudClient('/itsm/tickets'),
 
   // Append a comment to a ticket thread.
@@ -55,6 +56,9 @@ export const itsm = {
   // Module configuration (changes require itsm.manage).
   getConfig: () => fetchAPI('/itsm/config'),
   saveConfig: (data) => put('/itsm/config', data),
+
+  // Send a test message through every enabled notification channel.
+  testNotifications: () => post('/itsm/notifications/test'),
 
   // Triage queue for public-source tickets + on-demand AI triage runs.
   triageQueue: (state = '') => fetchAPI(`/itsm/triage${buildQueryString({ state })}`),

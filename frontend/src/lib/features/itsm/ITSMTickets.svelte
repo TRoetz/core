@@ -33,6 +33,7 @@
   let filterPriority = $state('');
   /** 'all' | 'unassigned' | 'mine' */
   let filterAssignee = $state('all');
+  let filterMine = $state(false);
   let search = $state('');
 
   /** @type {Array<Record<string, any>>} */
@@ -78,6 +79,9 @@
         params.unassigned = 1;
       } else if (filterAssignee === 'mine' && authStore.currentUser?.id != null) {
         params.assignee_id = authStore.currentUser.id;
+      }
+      if (filterMine) {
+        params.mine = 1;
       }
       tickets = (await itsmApi.tickets.getAll(params)) ?? [];
     } catch (e) {
@@ -172,6 +176,17 @@
         dataTestid="itsm-search"
       />
     </div>
+    <Button
+      variant={filterMine ? 'selected' : 'default'}
+      pressed={filterMine}
+      onclick={() => {
+        filterMine = !filterMine;
+        load();
+      }}
+      dataTestid="itsm-filter-mine"
+    >
+      {t('itsm.filterMine')}
+    </Button>
     <Button variant="primary" onclick={() => (createOpen = true)} dataTestid="itsm-log-ticket">
       {t('itsm.logTicket')}
     </Button>
@@ -182,7 +197,10 @@
   {:else if error}
     <StateDisplay type="error" message={error} onRetry={load} retryLabel={t('common.retry')} />
   {:else if tickets.length === 0}
-    <EmptyState title={t('itsm.noTickets')} description={t('itsm.noTicketsHint')} />
+    <EmptyState
+      title={t('itsm.noTickets')}
+      description={filterMine ? t('itsm.noMineTicketsHint') : t('itsm.noTicketsHint')}
+    />
   {:else}
     <div class="overflow-x-auto rounded-md border border-[var(--ds-border,#e5e7eb)]">
       <table class="w-full text-left text-sm">

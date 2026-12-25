@@ -47,6 +47,14 @@ const (
 	itsmSettingStepflowURL     = "itsm.stepflow_url"
 	itsmSettingStepflowToken   = "itsm.stepflow_token"
 	itsmSettingBacklogEnabled  = "itsm.backlog_assignment_enabled"
+
+	// Notification channels (phase 6). The webhook URLs are secrets: stored
+	// here but never serialized by GET /itsm/config.
+	itsmSettingNotifyEmailEnabled = "itsm.notify_email_enabled"
+	itsmSettingNotifyTeamsEnabled = "itsm.notify_teams_enabled"
+	itsmSettingNotifyTeamsWebhook = "itsm.notify_teams_webhook"
+	itsmSettingNotifySlackEnabled = "itsm.notify_slack_enabled"
+	itsmSettingNotifySlackWebhook = "itsm.notify_slack_webhook"
 )
 
 // itsmTicketReference renders the human-facing ticket reference. Same format
@@ -114,16 +122,18 @@ func (h *ITSMHandler) itsmSetSetting(ctx context.Context, key, valueType, value 
 	return err
 }
 
-// itsmLoadConfig reads all six module settings in one query. The StepFlow
-// token is only reported as a presence flag — the value never leaves this
-// package except through the webhook POST itself.
+// itsmLoadConfig reads all module settings in one query. The StepFlow token
+// and the notification webhook URLs are only reported as presence flags —
+// the values never leave this package except through the outbound POSTs.
 func (h *ITSMHandler) itsmLoadConfig(ctx context.Context) (models.ITSMConfig, error) {
 	var cfg models.ITSMConfig
 	rows, err := h.db.QueryContext(ctx, `
 		SELECT key, value FROM system_settings
-		WHERE key IN (?, ?, ?, ?, ?, ?)`,
+		WHERE key IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		itsmSettingPublicEnabled, itsmSettingAITriageEnabled, itsmSettingAITriagePrompt,
-		itsmSettingStepflowURL, itsmSettingStepflowToken, itsmSettingBacklogEnabled)
+		itsmSettingStepflowURL, itsmSettingStepflowToken, itsmSettingBacklogEnabled,
+		itsmSettingNotifyEmailEnabled, itsmSettingNotifyTeamsEnabled, itsmSettingNotifyTeamsWebhook,
+		itsmSettingNotifySlackEnabled, itsmSettingNotifySlackWebhook)
 	if err != nil {
 		return cfg, err
 	}
@@ -151,6 +161,18 @@ func (h *ITSMHandler) itsmLoadConfig(ctx context.Context) (models.ITSMConfig, er
 			cfg.StepflowTokenSet = v != ""
 		case itsmSettingBacklogEnabled:
 			cfg.BacklogAssignmentEnabled = v == "true"
+		case itsmSettingNotifyEmailEnabled:
+			cfg.NotifyEmailEnabled = v == "true"
+		case itsmSettingNotifyTeamsEnabled:
+			cfg.NotifyTeamsEnabled = v == "true"
+		case itsmSettingNotifyTeamsWebhook:
+			cfg.NotifyTeamsWebhook = v
+			cfg.NotifyTeamsWebhookSet = v != ""
+		case itsmSettingNotifySlackEnabled:
+			cfg.NotifySlackEnabled = v == "true"
+		case itsmSettingNotifySlackWebhook:
+			cfg.NotifySlackWebhook = v
+			cfg.NotifySlackWebhookSet = v != ""
 		}
 	}
 	return cfg, rows.Err()
@@ -242,6 +264,55 @@ func (h *ITSMHandler) UpdateConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		details["stepflow_token_updated"] = true
+	}
+	if in.NotifyEmailEnabled != nil {
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifyEmailEnabled, "boolean", itsmBoolSetting(*in.NotifyEmailEnabled)); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_email_enabled"] = *in.NotifyEmailEnabled
+	}
+	if in.NotifyTeamsEnabled != nil {
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifyTeamsEnabled, "boolean", itsmBoolSetting(*in.NotifyTeamsEnabled)); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_teams_enabled"] = *in.NotifyTeamsEnabled
+	}
+	switch {
+	case in.NotifyTeamsWebhookClr:
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifyTeamsWebhook, "string", ""); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_teams_webhook_cleared"] = true
+	case in.NotifyTeamsWebhook != nil && *in.NotifyTeamsWebhook != "":
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifyTeamsWebhook, "string", strings.TrimSpace(*in.NotifyTeamsWebhook)); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_teams_webhook_updated"] = true
+	}
+	if in.NotifySlackEnabled != nil {
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifySlackEnabled, "boolean", itsmBoolSetting(*in.NotifySlackEnabled)); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_slack_enabled"] = *in.NotifySlackEnabled
+	}
+	switch {
+	case in.NotifySlackWebhookClr:
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifySlackWebhook, "string", ""); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_slack_webhook_cleared"] = true
+	case in.NotifySlackWebhook != nil && *in.NotifySlackWebhook != "":
+		if err := h.itsmSetSetting(ctx, itsmSettingNotifySlackWebhook, "string", strings.TrimSpace(*in.NotifySlackWebhook)); err != nil {
+			respondInternalError(w, r, err)
+			return
+		}
+		details["notify_slack_webhook_updated"] = true
 	}
 
 	cfg, err := h.itsmLoadConfig(ctx)
@@ -419,6 +490,11 @@ func (h *ITSMHandler) PublicCreateTicket(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	id, _ := res.LastInsertId()
+	// Notify the configured channels about the new public ticket (best
+	// effort; delivery failures never fail the intake).
+	if ticket, terr := h.getITSMTicket(ctx, int(id)); terr == nil {
+		h.itsmNotifyEvent(ctx, "created", ticket, "", "")
+	}
 	respondJSONCreated(w, map[string]any{
 		"id":        id,
 		"reference": itsmTicketReference(int(id)),

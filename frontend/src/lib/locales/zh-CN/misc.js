@@ -1228,6 +1228,7 @@ export default {
     filterType: '类型',
     filterPriority: '优先级',
     filterAssignee: '处理人',
+    filterMine: '我的工单',
     assigneeAll: '全部',
     assigneeUnassigned: '未分配',
     assigneeMine: '我的工单',
@@ -1308,6 +1309,7 @@ export default {
 
     noTickets: '暂无工单',
     noTicketsHint: '点击“新建工单”创建第一条工单。',
+    noMineTicketsHint: '您提交或创建的工单将显示在此处。',
     noTypes: '暂无工单类型',
     noTypesHint: '创建工单类型后即可开始分派请求。',
 
@@ -1366,6 +1368,21 @@ export default {
     configTokenUnset: '未配置令牌。',
     configTokenClear: '清除已存储的令牌',
     configSaved: '配置已保存',
+    configNotifyTitle: '通知',
+    configNotifyEmail: '电子邮件通知',
+    configNotifyEmailHint: '通过电子邮件向工单请求者发送更新（使用实例的 SMTP 设置）。',
+    configNotifyTeams: 'Microsoft Teams',
+    configNotifyTeamsWebhook: 'Teams 钩子 URL',
+    configNotifySlack: 'Slack',
+    configNotifySlackWebhook: 'Slack 钩子 URL',
+    configWebhookSet: '••••••••（已配置）',
+    configWebhookClear: '清除已存储的钩子 URL',
+    configNotifyTest: '发送测试通知',
+    configNotifyTestSent: '测试通知已发送',
+    configNotifyTestFailed: '测试通知发送失败',
+    notifyResultSent: '已发送',
+    notifyResultEmailNotConfigured: '未配置电子邮件',
+    notifyResultWebhookNotConfigured: '未配置钩子',
 
     // --- 第 3 阶段：变更管理 ------------------------------------------------
     changeManagement: '变更管理',

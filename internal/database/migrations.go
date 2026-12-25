@@ -5396,6 +5396,31 @@ var Catalog = []Migration{
 				('itsm.backlog_assignment_enabled', 'false', 'boolean', 'Allow ITSM tickets to file backlog tasks in a workspace', 'itsm')
 			ON CONFLICT (key) DO NOTHING;`,
 	},
+	{
+		// Phase 6: notification channels. Settings-only migration — the five
+		// itsm.notify_* rows seed the per-channel toggles and the write-only
+		// Teams/Slack webhook URLs. Fresh installs get them from the schema
+		// files, so the row check skips them.
+		Version:       "20261227_itsm_notify_channels",
+		Name:          "ITSM: notification channel settings",
+		CheckSQLite:   "SELECT COUNT(*) FROM system_settings WHERE key = 'itsm.notify_email_enabled'",
+		CheckPostgres: "SELECT COUNT(*) FROM system_settings WHERE key = 'itsm.notify_email_enabled'",
+		SQLite: `
+			INSERT OR IGNORE INTO system_settings(key, value, value_type, description, category) VALUES
+				('itsm.notify_email_enabled', 'false', 'boolean', 'Email the ticket requester on ticket events (created, status change, comment)', 'itsm'),
+				('itsm.notify_teams_enabled', 'false', 'boolean', 'Post ITSM ticket events to a Microsoft Teams incoming webhook', 'itsm'),
+				('itsm.notify_teams_webhook', '', 'string', 'Teams incoming-webhook URL for ITSM notifications (write-only, never serialized)', 'itsm'),
+				('itsm.notify_slack_enabled', 'false', 'boolean', 'Post ITSM ticket events to a Slack incoming webhook', 'itsm'),
+				('itsm.notify_slack_webhook', '', 'string', 'Slack incoming-webhook URL for ITSM notifications (write-only, never serialized)', 'itsm');`,
+		Postgres: `
+			INSERT INTO system_settings(key, value, value_type, description, category) VALUES
+				('itsm.notify_email_enabled', 'false', 'boolean', 'Email the ticket requester on ticket events (created, status change, comment)', 'itsm'),
+				('itsm.notify_teams_enabled', 'false', 'boolean', 'Post ITSM ticket events to a Microsoft Teams incoming webhook', 'itsm'),
+				('itsm.notify_teams_webhook', '', 'string', 'Teams incoming-webhook URL for ITSM notifications (write-only, never serialized)', 'itsm'),
+				('itsm.notify_slack_enabled', 'false', 'boolean', 'Post ITSM ticket events to a Slack incoming webhook', 'itsm'),
+				('itsm.notify_slack_webhook', '', 'string', 'Slack incoming-webhook URL for ITSM notifications (write-only, never serialized)', 'itsm')
+			ON CONFLICT (key) DO NOTHING;`,
+	},
 }
 
 // checkITSMPublicIntakeSQLite reports whether the ITSM phase-2 effect is

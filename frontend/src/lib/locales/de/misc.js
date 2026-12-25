@@ -1128,6 +1128,7 @@ export default {
     filterType: 'Typ',
     filterPriority: 'Priorität',
     filterAssignee: 'Bearbeiter',
+    filterMine: 'Meine Tickets',
     assigneeAll: 'Alle',
     assigneeUnassigned: 'Nicht zugewiesen',
     assigneeMine: 'Meine Tickets',
@@ -1208,6 +1209,7 @@ export default {
 
     noTickets: 'Noch keine Tickets',
     noTicketsHint: 'Das erste Ticket über „Ticket erstellen“ anlegen.',
+    noMineTicketsHint: 'Hier erscheinen Tickets, für die Sie Antragsteller sind oder die Sie erstellt haben.',
     noTypes: 'Noch keine Tickettypen',
     noTypesHint: 'Einen Tickettyp anlegen, um Anfragen zu verteilen.',
 
@@ -1267,6 +1269,21 @@ export default {
     configTokenUnset: 'Kein Token konfiguriert.',
     configTokenClear: 'Gespeichertes Token löschen',
     configSaved: 'Konfiguration gespeichert',
+    configNotifyTitle: 'Benachrichtigungen',
+    configNotifyEmail: 'E-Mail-Benachrichtigungen',
+    configNotifyEmailHint: 'Updates an den Antragsteller des Tickets per E-Mail senden (verwendet die E-Mail-Konfiguration der Instanz).',
+    configNotifyTeams: 'Microsoft Teams',
+    configNotifyTeamsWebhook: 'Teams-Webhook-URL',
+    configNotifySlack: 'Slack',
+    configNotifySlackWebhook: 'Slack-Webhook-URL',
+    configWebhookSet: '•••••••• (konfiguriert)',
+    configWebhookClear: 'Gespeicherte Webhook-URL löschen',
+    configNotifyTest: 'Testbenachrichtigung senden',
+    configNotifyTestSent: 'Testbenachrichtigung gesendet',
+    configNotifyTestFailed: 'Testbenachrichtigung fehlgeschlagen',
+    notifyResultSent: 'Gesendet',
+    notifyResultEmailNotConfigured: 'E-Mail nicht konfiguriert',
+    notifyResultWebhookNotConfigured: 'Webhook nicht konfiguriert',
 
     // --- Phase 3: Change-Management ----------------------------------------
     changeManagement: 'Change-Management',

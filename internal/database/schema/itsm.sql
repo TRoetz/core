@@ -112,7 +112,12 @@ INSERT OR IGNORE INTO system_settings(key, value, value_type, description, categ
 	('itsm.ai_triage_prompt', '', 'string', 'Custom system prompt for the ITSM triage agent (empty = built-in default)', 'itsm'),
 	('itsm.stepflow_url', '', 'string', 'StepFlowBuilder webhook URL that receives itsm.ticket.triaged events', 'itsm'),
 	('itsm.stepflow_token', '', 'string', 'Bearer token for the StepFlow webhook (write-only, never serialized)', 'itsm'),
-	('itsm.backlog_assignment_enabled', 'false', 'boolean', 'Allow ITSM tickets to file backlog tasks in a workspace', 'itsm');
+	('itsm.backlog_assignment_enabled', 'false', 'boolean', 'Allow ITSM tickets to file backlog tasks in a workspace', 'itsm'),
+	('itsm.notify_email_enabled', 'false', 'boolean', 'Email the ticket requester on ticket events (created, status change, comment)', 'itsm'),
+	('itsm.notify_teams_enabled', 'false', 'boolean', 'Post ITSM ticket events to a Microsoft Teams incoming webhook', 'itsm'),
+	('itsm.notify_teams_webhook', '', 'string', 'Teams incoming-webhook URL for ITSM notifications (write-only, never serialized)', 'itsm'),
+	('itsm.notify_slack_enabled', 'false', 'boolean', 'Post ITSM ticket events to a Slack incoming webhook', 'itsm'),
+	('itsm.notify_slack_webhook', '', 'string', 'Slack incoming-webhook URL for ITSM notifications (write-only, never serialized)', 'itsm');
 
 -- Built-in helpdesk group + module grants. groups.name is NOT unique, so the
 -- group row uses the p3m.sql-proven INSERT ... SELECT ... WHERE NOT EXISTS

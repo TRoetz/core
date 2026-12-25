@@ -28,6 +28,7 @@ type ITSMHandler struct {
 	llmManager   llmFeatureResolver                // AI triage; nil until SetLLMManager wiring (server.go)
 	assetService *services.AssetApplicationService // CMDB CI picker; nil until SetAssetService wiring (server.go)
 	permService  *services.PermissionService       // backlog workspace picker visibility; nil until SetPermissionService wiring (server.go)
+	emailSender  itsmEmailSender                   // notification email channel; nil until SetEmailSender wiring (server.go)
 	triagePoller *itsmTriagePoller                 // background pending-public-ticket triage (itsm_triage.go)
 }
 
@@ -662,7 +663,8 @@ func (h *ITSMHandler) DeleteTicketType(w http.ResponseWriter, r *http.Request) {
 // q (title / requester name / requester email substring). No pagination
 // (SRM module precedent).
 func (h *ITSMHandler) ListTickets(w http.ResponseWriter, r *http.Request) {
-	if _, ok := RequireAuth(w, r); !ok {
+	user, ok := RequireAuth(w, r)
+	if !ok {
 		return
 	}
 	ctx := r.Context()
@@ -701,6 +703,12 @@ func (h *ITSMHandler) ListTickets(w http.ResponseWriter, r *http.Request) {
 	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
 		query += ` AND (t.title LIKE ? OR t.requester_name LIKE ? OR t.requester_email LIKE ?)`
 		args = append(args, "%"+q+"%", "%"+q+"%", "%"+q+"%")
+	}
+	// mine=1: the caller's own tickets — filed by them, or filed with their
+	// email as requester (public intake records requester_email only).
+	if r.URL.Query().Get("mine") == "1" {
+		query += ` AND (LOWER(t.requester_email) = LOWER(?) OR t.created_by = ?)`
+		args = append(args, user.Email, user.ID)
 	}
 	query += ` ORDER BY t.created_at DESC, t.id DESC`
 
@@ -903,6 +911,7 @@ func (h *ITSMHandler) CreateTicket(w http.ResponseWriter, r *http.Request) {
 		auditCreate["asset_id"] = *ticket.AssetID
 	}
 	logAuditWithDetails(h.db, r, user, logger.ActionITSMTicketCreate, logger.ResourceITSMTicket, &ticket.ID, ticket.Title, auditCreate)
+	h.itsmNotifyEvent(ctx, "created", ticket, "", "")
 	respondJSONCreated(w, ticket)
 }
 
@@ -1186,6 +1195,9 @@ func (h *ITSMHandler) UpdateTicket(w http.ResponseWriter, r *http.Request) {
 		auditDetails = map[string]any{"from_status": existing.Status, "to_status": status}
 	}
 	logAuditWithDetails(h.db, r, user, logger.ActionITSMTicketUpdate, logger.ResourceITSMTicket, &ticket.ID, ticket.Title, auditDetails)
+	if status != existing.Status {
+		h.itsmNotifyEvent(ctx, "status_changed", ticket, existing.Status+" → "+status, "")
+	}
 	respondJSONOK(w, ticket)
 }
 
@@ -1279,6 +1291,11 @@ func (h *ITSMHandler) AddTicketComment(w http.ResponseWriter, r *http.Request) {
 	if authorID.Valid {
 		id := int(authorID.Int64)
 		comment.AuthorID = &id
+	}
+	// Notify the configured channels about the new comment (best effort;
+	// delivery failures never fail the post).
+	if ticket, terr := h.getITSMTicket(ctx, id); terr == nil {
+		h.itsmNotifyEvent(ctx, "comment_added", ticket, itsmTruncateComment(in.Body), strings.TrimSpace(user.FirstName+" "+user.LastName))
 	}
 
 	respondJSONCreated(w, comment)

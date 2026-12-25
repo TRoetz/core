@@ -65,6 +65,9 @@ func RegisterITSMDoutes(deps *Deps) {
 	// Reads need itsm.view; writes need itsm.manage and are audited.
 	api.HandleH("GET /itsm/config", auth(itsmView(http.HandlerFunc(deps.ITSM.GetConfig))))
 	api.HandleH("PUT /itsm/config", auth(itsmManage(http.HandlerFunc(deps.ITSM.UpdateConfig))))
+	// Notification channel test send (itsm.manage): exercises every enabled
+	// channel and reports the per-channel outcome.
+	api.HandleH("POST /itsm/notifications/test", auth(itsmManage(http.HandlerFunc(deps.ITSM.TestNotifications))))
 
 	// AI triage queue + synchronous triage run (manage-only, audited).
 	api.HandleH("GET /itsm/triage", auth(itsmManage(http.HandlerFunc(deps.ITSM.TriageQueue))))

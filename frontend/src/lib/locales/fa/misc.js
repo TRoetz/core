@@ -868,6 +868,7 @@ export default {
     "filterType": "نوع",
     "filterPriority": "اولویت",
     "filterAssignee": "مسئول",
+    "filterMine": "تیکت‌های من",
     "assigneeAll": "همه",
     "assigneeUnassigned": "بدون مسئول",
     "assigneeMine": "تیکت‌های من",
@@ -948,6 +949,7 @@ export default {
 
     "noTickets": "هنوز تیکتی وجود ندارد",
     "noTicketsHint": "اولین تیکت را با «ثبت تیکت» ایجاد کنید.",
+    "noMineTicketsHint": "تیکت‌هایی که ثبت کرده‌اید یا ایجاد کرده‌اید اینجا نمایش داده می‌شوند.",
     "noTypes": "هنوز نوع تیکتی وجود ندارد",
     "noTypesHint": "برای شروع جهت‌دهی درخواست‌ها، یک نوع تیکت ایجاد کنید.",
 
@@ -1006,6 +1008,21 @@ export default {
     "configTokenUnset": "توکنی پیکربندی نشده است.",
     "configTokenClear": "پاک کردن توکن ذخیره‌شده",
     "configSaved": "پیکربندی ذخیره شد",
+    "configNotifyTitle": "اعلان‌ها",
+    "configNotifyEmail": "اعلان‌های ایمیل",
+    "configNotifyEmailHint": "ارسال به‌روزرسانی‌ها به ثبت‌کننده تیکت از طریق ایمیل (از تنظیمات SMTP نمونه استفاده می‌شود).",
+    "configNotifyTeams": "Microsoft Teams",
+    "configNotifyTeamsWebhook": "نشانی وب‌هوک Teams",
+    "configNotifySlack": "Slack",
+    "configNotifySlackWebhook": "نشانی وب‌هوک Slack",
+    "configWebhookSet": "•••••••• (پیکربندی شده)",
+    "configWebhookClear": "پاک کردن نشانی وب‌هوک ذخیره‌شده",
+    "configNotifyTest": "ارسال اعلان آزمایشی",
+    "configNotifyTestSent": "اعلان آزمایشی ارسال شد",
+    "configNotifyTestFailed": "ارسال اعلان آزمایشی ناموفق بود",
+    "notifyResultSent": "ارسال شد",
+    "notifyResultEmailNotConfigured": "ایمیل پیکربندی نشده است",
+    "notifyResultWebhookNotConfigured": "وب‌هوک پیکربندی نشده است",
 
     // --- فاز ۳: مدیریت تغییرات ----------------------------------------------
     "changeManagement": "مدیریت تغییرات",

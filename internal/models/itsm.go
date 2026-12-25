@@ -194,6 +194,16 @@ type ITSMConfig struct {
 	// when false the ticket form cannot file backlog tasks (system_settings
 	// key itsm.backlog_assignment_enabled, default false).
 	BacklogAssignmentEnabled bool `json:"backlog_assignment_enabled"`
+	// Notification channels (phase 6). Each channel is independently
+	// toggleable; the Teams/Slack webhook URLs are secrets: never serialized,
+	// only the *_set presence flags are served.
+	NotifyEmailEnabled    bool   `json:"notify_email_enabled"`
+	NotifyTeamsEnabled    bool   `json:"notify_teams_enabled"`
+	NotifyTeamsWebhook    string `json:"-"`
+	NotifyTeamsWebhookSet bool   `json:"notify_teams_webhook_set"`
+	NotifySlackEnabled    bool   `json:"notify_slack_enabled"`
+	NotifySlackWebhook    string `json:"-"`
+	NotifySlackWebhookSet bool   `json:"notify_slack_webhook_set"`
 }
 
 // ITSMConfigUpdate is the partial PUT body for /api/itsm/config. Nil fields
@@ -208,6 +218,16 @@ type ITSMConfigUpdate struct {
 	StepflowToken            *string `json:"stepflow_token"`
 	StepflowTokenClear       bool    `json:"stepflow_token_clear"`
 	BacklogAssignmentEnabled *bool   `json:"backlog_assignment_enabled"`
+	// Notification channel fields. Webhook URLs follow the secret-write
+	// convention: empty keeps the stored URL, non-empty overwrites, and the
+	// *_clear flags wipe it.
+	NotifyEmailEnabled    *bool   `json:"notify_email_enabled"`
+	NotifyTeamsEnabled    *bool   `json:"notify_teams_enabled"`
+	NotifyTeamsWebhook    *string `json:"notify_teams_webhook"`
+	NotifyTeamsWebhookClr bool    `json:"notify_teams_webhook_clear"`
+	NotifySlackEnabled    *bool   `json:"notify_slack_enabled"`
+	NotifySlackWebhook    *string `json:"notify_slack_webhook"`
+	NotifySlackWebhookClr bool    `json:"notify_slack_webhook_clear"`
 }
 
 // ITSMPublicTicketType is the ticket-type entry exposed on the unauthenticated

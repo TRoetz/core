@@ -947,6 +947,7 @@ export default {
     filterType: 'Тип',
     filterPriority: 'Приоритет',
     filterAssignee: 'Исполнитель',
+    filterMine: 'Мои заявки',
     assigneeAll: 'Все',
     assigneeUnassigned: 'Без исполнителя',
     assigneeMine: 'Мои заявки',
@@ -1027,6 +1028,7 @@ export default {
 
     noTickets: 'Заявок пока нет',
     noTicketsHint: 'Создайте первую заявку кнопкой «Создать заявку».',
+    noMineTicketsHint: 'Здесь будут отображаться заявки, поданные или созданные вами.',
     noTypes: 'Типов заявок пока нет',
     noTypesHint: 'Создайте тип заявки, чтобы начать обрабатывать обращения.',
 
@@ -1086,6 +1088,21 @@ export default {
     configTokenUnset: 'Токен не задан.',
     configTokenClear: 'Удалить сохранённый токен',
     configSaved: 'Настройки сохранены',
+    configNotifyTitle: 'Уведомления',
+    configNotifyEmail: 'Уведомления по электронной почте',
+    configNotifyEmailHint: 'Отправлять обновления заявителю заявки по электронной почте (используются настройки SMTP экземпляра).',
+    configNotifyTeams: 'Microsoft Teams',
+    configNotifyTeamsWebhook: 'URL вебхука Teams',
+    configNotifySlack: 'Slack',
+    configNotifySlackWebhook: 'URL вебхука Slack',
+    configWebhookSet: '•••••••• (задан)',
+    configWebhookClear: 'Удалить сохранённый URL вебхука',
+    configNotifyTest: 'Отправить тестовое уведомление',
+    configNotifyTestSent: 'Тестовое уведомление отправлено',
+    configNotifyTestFailed: 'Не удалось отправить тестовое уведомление',
+    notifyResultSent: 'Отправлено',
+    notifyResultEmailNotConfigured: 'Электронная почта не настроена',
+    notifyResultWebhookNotConfigured: 'Вебхук не настроен',
 
     // --- Фаза 3: управление изменениями ------------------------------------
     changeManagement: 'Управление изменениями',

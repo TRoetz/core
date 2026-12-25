@@ -1591,6 +1591,7 @@ export default {
     filterType: 'Type',
     filterPriority: 'Priorité',
     filterAssignee: 'Assigné',
+    filterMine: 'Mes tickets',
     assigneeAll: 'Tous',
     assigneeUnassigned: 'Non assigné',
     assigneeMine: 'Mes tickets',
@@ -1671,6 +1672,7 @@ export default {
 
     noTickets: 'Aucun ticket pour le moment',
     noTicketsHint: 'Créez le premier ticket avec « Créer un ticket ».',
+    noMineTicketsHint: 'Les tickets que vous avez demandés ou créés apparaîtront ici.',
     noTypes: 'Aucun type de ticket pour le moment',
     noTypesHint: 'Créez un type de ticket pour commencer à router les demandes.',
 
@@ -1730,6 +1732,21 @@ export default {
     configTokenUnset: 'Aucun jeton configuré.',
     configTokenClear: 'Effacer le jeton enregistré',
     configSaved: 'Configuration enregistrée',
+    configNotifyTitle: 'Notifications',
+    configNotifyEmail: 'Notifications par e-mail',
+    configNotifyEmailHint: "Envoyer les mises à jour au demandeur du ticket par e-mail (utilise la configuration SMTP de l'instance).",
+    configNotifyTeams: 'Microsoft Teams',
+    configNotifyTeamsWebhook: 'URL du webhook Teams',
+    configNotifySlack: 'Slack',
+    configNotifySlackWebhook: 'URL du webhook Slack',
+    configWebhookSet: '•••••••• (configuré)',
+    configWebhookClear: "Effacer l'URL du webhook enregistrée",
+    configNotifyTest: 'Envoyer une notification test',
+    configNotifyTestSent: 'Notification test envoyée',
+    configNotifyTestFailed: 'Échec de la notification test',
+    notifyResultSent: 'Envoyé',
+    notifyResultEmailNotConfigured: 'SMTP non configuré',
+    notifyResultWebhookNotConfigured: 'Webhook non configuré',
 
     // --- Phase 3 : gestion des changements ---------------------------------
     changeManagement: 'Gestion des changements',
