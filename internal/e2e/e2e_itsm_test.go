@@ -1505,3 +1505,199 @@ func TestITSMTicketGroupBacklogAssignment(t *testing.T) {
 	assertJSONField(t, b, "backlog_workspace_id", wsID)
 	assertJSONField(t, b, "backlog_item_id", *backlogTicket.BacklogItemID)
 }
+
+func TestITSMTicketNotifications(t *testing.T) {
+	admin := e2eEnv.admin
+
+	// Fake Teams/Slack incoming-webhook endpoints: capture every POST body.
+	var mu sync.Mutex
+	var teamsPayloads, slackPayloads []string
+	newCapture := func(dst *[]string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, _ := io.ReadAll(r.Body)
+			mu.Lock()
+			*dst = append(*dst, string(body))
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		}))
+	}
+	teamsSrv := newCapture(&teamsPayloads)
+	defer teamsSrv.Close()
+	slackSrv := newCapture(&slackPayloads)
+	defer slackSrv.Close()
+
+	var ticketIDs []int
+	t.Cleanup(func() {
+		// LIFO: tickets (comments cascade) first, then reset the five
+		// notification settings so later tests see the defaults.
+		if len(ticketIDs) > 0 {
+			ph := strings.TrimSuffix(strings.Repeat("?,", len(ticketIDs)), ",")
+			args := make([]any, len(ticketIDs))
+			for i, id := range ticketIDs {
+				args[i] = id
+			}
+			if _, err := e2eEnv.db.Exec(`DELETE FROM itsm_tickets WHERE id IN (`+ph+`)`, args...); err != nil {
+				t.Errorf("cleanup notify tickets: %v", err)
+			}
+		}
+		if _, err := e2eEnv.db.Exec(`UPDATE system_settings SET value = 'false' WHERE key IN ('itsm.notify_email_enabled', 'itsm.notify_teams_enabled', 'itsm.notify_slack_enabled')`); err != nil {
+			t.Errorf("reset notify toggles: %v", err)
+		}
+		if _, err := e2eEnv.db.Exec(`UPDATE system_settings SET value = '' WHERE key IN ('itsm.notify_teams_webhook', 'itsm.notify_slack_webhook')`); err != nil {
+			t.Errorf("reset notify webhooks: %v", err)
+		}
+	})
+
+	// 1. Config round-trip: enable all three channels. The webhook URLs are
+	// write-only — GET must not leak them, only the presence flags.
+	st, b := admin.Put(t, "/api/itsm/config", map[string]any{
+		"notify_email_enabled": true,
+		"notify_teams_enabled": true,
+		"notify_teams_webhook": teamsSrv.URL,
+		"notify_slack_enabled": true,
+		"notify_slack_webhook": slackSrv.URL,
+	})
+	wantStatus(t, "PUT", "/api/itsm/config", st, b, http.StatusOK)
+	st, b = admin.Get(t, "/api/itsm/config")
+	wantStatus(t, "GET", "/api/itsm/config", st, b, http.StatusOK)
+	if strings.Contains(string(b), teamsSrv.URL) || strings.Contains(string(b), slackSrv.URL) {
+		t.Fatalf("config GET leaked a webhook URL: %s", b)
+	}
+	var cfg struct {
+		NotifyEmailEnabled    bool `json:"notify_email_enabled"`
+		NotifyTeamsEnabled    bool `json:"notify_teams_enabled"`
+		NotifyTeamsWebhookSet bool `json:"notify_teams_webhook_set"`
+		NotifySlackEnabled    bool `json:"notify_slack_enabled"`
+		NotifySlackWebhookSet bool `json:"notify_slack_webhook_set"`
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatalf("decode config: %v", err)
+	}
+	if !cfg.NotifyEmailEnabled || !cfg.NotifyTeamsEnabled || !cfg.NotifyTeamsWebhookSet || !cfg.NotifySlackEnabled || !cfg.NotifySlackWebhookSet {
+		t.Fatalf("config flags not persisted: %+v", cfg)
+	}
+
+	// 2. Test endpoint exercises the enabled channels.
+	st, b = admin.Post(t, "/api/itsm/notifications/test", map[string]any{})
+	wantStatus(t, "POST", "/api/itsm/notifications/test", st, b, http.StatusOK)
+	var testRes struct {
+		Results map[string]string `json:"results"`
+	}
+	if err := json.Unmarshal(b, &testRes); err != nil {
+		t.Fatalf("decode test results: %v", err)
+	}
+	if testRes.Results["teams"] != "sent" || testRes.Results["slack"] != "sent" {
+		t.Fatalf("expected teams/slack sent, got %+v", testRes.Results)
+	}
+	// The email channel is enabled, so it must appear in the results; the
+	// exact outcome depends on whether the instance has SMTP configured.
+	if testRes.Results["email"] == "" {
+		t.Fatalf("email channel missing from test results: %+v", testRes.Results)
+	}
+	mu.Lock()
+	teamsHits, slackHits := len(teamsPayloads), len(slackPayloads)
+	mu.Unlock()
+	if teamsHits != 1 || slackHits != 1 {
+		t.Fatalf("expected 1 test delivery per webhook, got teams=%d slack=%d", teamsHits, slackHits)
+	}
+
+	// 3. Ticket creation fires the created event on both webhooks.
+	typeIDRow := dbQueryOne(t, `SELECT id FROM itsm_ticket_types ORDER BY id LIMIT 1`)
+	if typeIDRow == nil {
+		t.Fatal("no ticket types seeded")
+	}
+	typeID := cfInt(typeIDRow["id"])
+	st, b = admin.Post(t, "/api/itsm/tickets", map[string]any{
+		"title":           "Notify e2e ticket",
+		"ticket_type_id":  typeID,
+		"requester_email": "notify-requester@example.test",
+	})
+	wantStatus(t, "POST", "/api/itsm/tickets", st, b, http.StatusCreated)
+	var created struct {
+		ID int `json:"id"`
+	}
+	if err := json.Unmarshal(b, &created); err != nil {
+		t.Fatalf("decode created ticket: %v", err)
+	}
+	ticketIDs = append(ticketIDs, created.ID)
+	ref := fmt.Sprintf("ITSM-%05d", created.ID)
+	mu.Lock()
+	teamsBody, slackBody := teamsPayloads[len(teamsPayloads)-1], slackPayloads[len(slackPayloads)-1]
+	mu.Unlock()
+	for name, payload := range map[string]string{"teams": teamsBody, "slack": slackBody} {
+		var msg struct {
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal([]byte(payload), &msg); err != nil {
+			t.Fatalf("decode %s payload %q: %v", name, payload, err)
+		}
+		if !strings.Contains(msg.Text, ref) || !strings.Contains(msg.Text, "created") {
+			t.Fatalf("%s created notification missing ref/event: %q", name, msg.Text)
+		}
+	}
+
+	// 4. Status change fires status_changed.
+	ticketPath := fmt.Sprintf("/api/itsm/tickets/%d", created.ID)
+	st, b = admin.Put(t, ticketPath, map[string]any{"status": "in_progress"})
+	wantStatus(t, "PUT", ticketPath, st, b, http.StatusOK)
+	mu.Lock()
+	teamsBody = teamsPayloads[len(teamsPayloads)-1]
+	mu.Unlock()
+	if !strings.Contains(teamsBody, "in_progress") {
+		t.Fatalf("status notification missing new status: %q", teamsBody)
+	}
+
+	// 5. Comment fires comment_added.
+	st, b = admin.Post(t, ticketPath+"/comments", map[string]any{"body": "notify e2e comment"})
+	wantStatus(t, "POST", ticketPath+"/comments", st, b, http.StatusCreated)
+	mu.Lock()
+	teamsBody = teamsPayloads[len(teamsPayloads)-1]
+	mu.Unlock()
+	if !strings.Contains(teamsBody, "new comment") {
+		t.Fatalf("comment notification missing: %q", teamsBody)
+	}
+
+	// 6. mine=1 matches by requester email even when created_by is NULL
+	// (the public-intake case), and excludes other requesters.
+	mineRes, err := e2eEnv.db.Exec(`
+		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority, requester_name, requester_email, created_by, source, triage_state)
+		VALUES ('Mine by email', '', ?, 'open', 'medium', 'E2E Requester', ?, NULL, 'public', 'none')`, typeID, adminEmail)
+	if err != nil {
+		t.Fatalf("seed mine ticket: %v", err)
+	}
+	mineID, _ := mineRes.LastInsertId()
+	ticketIDs = append(ticketIDs, int(mineID))
+	otherRes, err := e2eEnv.db.Exec(`
+		INSERT INTO itsm_tickets (title, description, ticket_type_id, status, priority, requester_name, requester_email, created_by, source, triage_state)
+		VALUES ('Not mine', '', ?, 'open', 'medium', 'Other Requester', 'other-requester@example.test', NULL, 'public', 'none')`, typeID)
+	if err != nil {
+		t.Fatalf("seed other ticket: %v", err)
+	}
+	otherID, _ := otherRes.LastInsertId()
+	ticketIDs = append(ticketIDs, int(otherID))
+
+	st, b = admin.Get(t, "/api/itsm/tickets?mine=1")
+	wantStatus(t, "GET", "/api/itsm/tickets?mine=1", st, b, http.StatusOK)
+	var mineList []struct {
+		ID             int    `json:"id"`
+		RequesterEmail string `json:"requester_email"`
+	}
+	if err := json.Unmarshal(b, &mineList); err != nil {
+		t.Fatalf("decode mine list: %v", err)
+	}
+	hasMine, hasOther := false, false
+	for _, row := range mineList {
+		if row.ID == int(mineID) {
+			hasMine = true
+		}
+		if row.ID == int(otherID) {
+			hasOther = true
+		}
+	}
+	if !hasMine {
+		t.Fatal("mine=1 did not include the ticket matching the caller's requester email")
+	}
+	if hasOther {
+		t.Fatal("mine=1 leaked a ticket belonging to another requester")
+	}
+}

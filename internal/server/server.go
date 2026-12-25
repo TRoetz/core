@@ -1695,6 +1695,7 @@ func (s *Server) initialize() error {
 	itsmHandler.SetLLMManager(llmManager)         // AI triage, off until an LLM connection resolves for "itsm_triage"
 	itsmHandler.SetAssetService(assetApplication) // CMDB CI picker on the ticket form (asset-set visibility enforced in-handler)
 	itsmHandler.SetPermissionService(permService) // backlog workspace picker visibility (per-caller workspace filtering)
+	itsmHandler.SetEmailSender(smtpSender)        // notification email channel (instance SMTP settings)
 	s.itsmHandler = itsmHandler
 	// Background triage of pending public tickets (20s tick); passes skip
 	// while the module toggle is off or no LLM client resolves.
