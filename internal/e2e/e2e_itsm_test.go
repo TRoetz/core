@@ -1249,7 +1249,8 @@ func TestITSMTicketGroupBacklogAssignment(t *testing.T) {
 	admin := e2eEnv.admin
 
 	// Seed a group with two active members (direct SQL: the cookie API has
-	// no members-for-caller endpoint) and a workspace to file backlog tasks in.
+	// no members-for-caller endpoint), a member-less group that must stay
+	// out of the assignee picker, and a workspace to file backlog tasks in.
 	memberA := createUser(t, "e2e-itsm-agr1@example.test", "e2eitsmagr1", "E2eItsMAgr1!1")
 	memberB := createUser(t, "e2e-itsm-agr2@example.test", "e2eitsmagr2", "E2eItsMAgr2!1")
 	groupRes, err := e2eEnv.db.Exec(`INSERT INTO groups (name, description, is_active) VALUES ('E2E Assign Group', 'e2e assignee group', true)`)
@@ -1262,6 +1263,11 @@ func TestITSMTicketGroupBacklogAssignment(t *testing.T) {
 			t.Fatalf("seed group member: %v", err)
 		}
 	}
+	emptyGroupRes, err := e2eEnv.db.Exec(`INSERT INTO groups (name, description, is_active) VALUES ('E2E Empty Group', 'no members', true)`)
+	if err != nil {
+		t.Fatalf("seed empty group: %v", err)
+	}
+	emptyGroupID, _ := emptyGroupRes.LastInsertId()
 	wsKey := wscfgWSKey(t)
 	wsID := createWorkspace(t, admin, wsKey)
 
@@ -1284,8 +1290,8 @@ func TestITSMTicketGroupBacklogAssignment(t *testing.T) {
 		}
 		deleteByIDs("itsm_tickets", ticketIDs)
 		deleteByIDs("items", itemIDs)
-		if _, err := e2eEnv.db.Exec(`DELETE FROM groups WHERE id = ?`, groupID); err != nil {
-			t.Errorf("cleanup assign group: %v", err)
+		if _, err := e2eEnv.db.Exec(`DELETE FROM groups WHERE id IN (?, ?)`, groupID, emptyGroupID); err != nil {
+			t.Errorf("cleanup assign groups: %v", err)
 		}
 		if _, err := e2eEnv.db.Exec(`UPDATE system_settings SET value = 'false' WHERE key = 'itsm.backlog_assignment_enabled'`); err != nil {
 			t.Errorf("reset backlog toggle: %v", err)
@@ -1351,6 +1357,12 @@ func TestITSMTicketGroupBacklogAssignment(t *testing.T) {
 	}
 	if !memberASeen || !memberBSeen {
 		t.Errorf("group members missing seeded users %d/%d: %s", memberA, memberB, snippet(b))
+	}
+	for _, g := range opts.Groups {
+		if int64(g.ID) == emptyGroupID {
+			t.Error("assign-options should not offer groups without members")
+			break
+		}
 	}
 	if opts.Backlog.Enabled {
 		t.Error("backlog assignment should be disabled by default")

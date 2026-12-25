@@ -85,10 +85,10 @@ func (h *ITSMHandler) respondITSMItemCreationError(w http.ResponseWriter, r *htt
 	respondInternalError(w, r, err)
 }
 
-// GetAssignOptions returns the ticket-form pickers: assignee groups sorted by
-// name with their active members, plus the backlog-task pickers — the
-// workspaces the caller may view and the global item types — together with
-// the itsm.backlog_assignment_enabled toggle.
+// GetAssignOptions returns the ticket-form pickers: assignee groups with at
+// least one active member (sorted by name) and their members, plus the
+// backlog-task pickers — the workspaces the caller may view and the global
+// item types — together with the itsm.backlog_assignment_enabled toggle.
 func (h *ITSMHandler) GetAssignOptions(w http.ResponseWriter, r *http.Request) {
 	user, ok := RequireAuth(w, r)
 	if !ok {
@@ -101,13 +101,13 @@ func (h *ITSMHandler) GetAssignOptions(w http.ResponseWriter, r *http.Request) {
 		Backlog: models.ITSMBacklogOptions{Workspaces: []models.ITSMBacklogWorkspaceOption{}, ItemTypes: []models.ITSMItemTypeOption{}},
 	}
 
-	// Groups sorted by name; only active users are offered as members. The
-	// LEFT JOINs keep groups without members as empty entries.
+	// Groups sorted by name with their active members; the inner joins keep
+	// groups without (active) members out of the picker entirely.
 	groupRows, err := h.db.QueryContext(ctx, `
 		SELECT g.id, g.name, u.id, COALESCE(u.first_name || ' ' || u.last_name, '')
 		FROM groups g
-		LEFT JOIN group_members gm ON gm.group_id = g.id
-		LEFT JOIN users u ON u.id = gm.user_id AND COALESCE(u.is_active, true) = true
+		JOIN group_members gm ON gm.group_id = g.id
+		JOIN users u ON u.id = gm.user_id AND COALESCE(u.is_active, true) = true
 		ORDER BY g.name, g.id, u.id`)
 	if err != nil {
 		respondInternalError(w, r, err)

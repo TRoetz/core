@@ -82,9 +82,14 @@
         }))),
   ]);
 
+  // The API only offers groups that still have members; keep the ticket's
+  // currently assigned group selectable even if it has since become empty.
   const groupSelectOptions = $derived([
     { value: 0, label: t('itsm.unassigned') },
     ...groupOptions.map((group) => ({ value: group.id, label: group.name })),
+    ...(ticket?.assignee_group_id && !groupOptions.some((group) => String(group.id) === String(ticket.assignee_group_id))
+      ? [{ value: ticket.assignee_group_id, label: ticket.assignee_group_name || String(ticket.assignee_group_id) }]
+      : []),
   ]);
 
   const backlogWorkspaceOptions = $derived([
